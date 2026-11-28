@@ -124,8 +124,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("inputs", nargs="+", help="Images or folders of whole smear images")
     p.add_argument("--out", default="figures/segmentation")
     p.add_argument("--signal", default="green", choices=["green", "saturation"])
-    p.add_argument("--min-distance", type=int, help="Peak window in pixels (lower = split more)")
+    p.add_argument("--split-depth", type=float, help="h-maxima depth as a fraction of cell radius (default 0.1; lower = split more)")
     p.add_argument("--min-area", type=float, help="Smallest object kept, in pixels")
+    p.add_argument("--keep-border", action="store_true", help="Keep cells that touch the image edge")
 
     p = sub.add_parser("classical", help="Train SVM / Random Forest on hand-crafted features (same splits as YOLO)")
     p.add_argument("--config", "-c", required=True)
@@ -144,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--threshold", type=float, default=0.5, help="Classical: score above which a cell is infected")
     p.add_argument("--conf", type=float, default=0.25, help="Detector confidence threshold")
     p.add_argument("--limit", type=int, help="Only use N images (quick test)")
-    p.add_argument("--min-distance", type=int, help="Segmentation peak window in pixels")
+    p.add_argument("--split-depth", type=float, help="Segmentation h-maxima depth (fraction of cell radius)")
     return ap
 
 
@@ -207,8 +208,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "segment":
         from dsip.segment import segment_files
 
-        kw = {k: v for k, v in {"min_distance": args.min_distance, "min_area": args.min_area}.items() if v is not None}
-        segment_files(args.inputs, args.out, signal=args.signal, **kw)
+        kw = {k: v for k, v in {"split_depth": args.split_depth, "min_area": args.min_area}.items() if v is not None}
+        segment_files(args.inputs, args.out, signal=args.signal, clear_border=not args.keep_border, **kw)
     elif args.cmd == "classical":
         from dsip.classical import train_classical
 
@@ -226,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
             threshold=args.threshold,
             conf=args.conf,
             limit=args.limit,
-            segment_kwargs={"min_distance": args.min_distance} if args.min_distance else None,
+            segment_kwargs={"split_depth": args.split_depth} if args.split_depth else None,
         )
     return 0
 

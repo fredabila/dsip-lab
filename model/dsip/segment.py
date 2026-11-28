@@ -4,15 +4,23 @@ Pipeline (each step is kept so it can be shown in the report):
 
 1. **Foreground signal.** Cells absorb more light than the background, so ``255 - green``
    (or the HSV saturation) is high on cells and low on the background.
+   **Illumination correction (white top-hat):** microscope images are often darker at the
+   edges (vignetting). A morphological opening with a window much larger than a cell
+   removes the cells and leaves only the slowly varying background, which we subtract.
 2. **Gaussian blur + Otsu threshold.** Otsu picks the threshold that best separates the
    two intensity populations (cells vs background) from the histogram.
 3. **Morphology.** Opening removes specks; filling holes closes the pale centre of red
    blood cells.
 4. **Distance transform.** Each cell pixel gets its distance to the background. Touching
    cells form two "hills" joined by a saddle.
-5. **Markers.** Local maxima of the distance map (one per cell) become seeds.
+5. **Markers (h-maxima).** Peaks of the distance map become seeds, but only peaks that
+   rise at least ``h`` above the saddle joining them to a neighbouring peak. Two touching
+   cells have a deep dip between their centres; one lumpy cell does not, so it keeps a
+   single seed.
 6. **Watershed.** Floods outward from the seeds and builds walls where floods meet,
    splitting touching cells.
+7. **Clear border.** Cells cut off by the image edge are dropped (they can't be measured,
+   and the BBBC041 annotators did not label them either).
 
 ``dsip segment image.png`` saves a step-by-step figure and prints the cell count.
 """
@@ -57,15 +65,25 @@ class Segmentation:
         return len(self.cells)
 
 
-def foreground_signal(img: np.ndarray, signal: str = "green") -> np.ndarray:
-    """A uint8 image that is bright on cells and dark on the (bright) slide background."""
+def foreground_signal(img: np.ndarray, signal: str = "green", flatten: bool = False) -> np.ndarray:
+    """A uint8 image that is bright on cells and dark on the (bright) slide background.
+
+    flatten=True removes uneven illumination with a white top-hat (signal minus its
+    morphological opening by a window ~1/4 of the image, much larger than a cell)."""
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     if signal == "green":
-        return 255 - img[:, :, 1]
-    if signal == "saturation":
-        return cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
-    raise ValueError(f"signal must be one of {SIGNALS}")
+        sig = 255 - img[:, :, 1]
+    elif signal == "saturation":
+        sig = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
+    else:
+        raise ValueError(f"signal must be one of {SIGNALS}")
+    if flatten:
+        k = max(31, min(sig.shape[:2]) // 4) | 1
+        background = cv2.morphologyEx(sig, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+        background = cv2.GaussianBlur(background, (0, 0), k / 4)  # smooth the blocky estimate
+        sig = cv2.subtract(sig, background)
+    return sig
 
 
 def _fill_holes(mask: np.ndarray) -> np.ndarray:
@@ -75,9 +93,11 @@ def _fill_holes(mask: np.ndarray) -> np.ndarray:
     return filled
 
 
-def foreground_mask(img: np.ndarray, signal: str = "green", blur: int = 5, open_iter: int = 2) -> np.ndarray:
+def foreground_mask(
+    img: np.ndarray, signal: str = "green", blur: int = 5, open_iter: int = 2, flatten: bool = False
+) -> np.ndarray:
     """Otsu threshold + morphological clean-up + hole filling. Returns a 0/255 mask."""
-    sig = foreground_signal(img, signal)
+    sig = foreground_signal(img, signal, flatten)
     if blur > 1:
         sig = cv2.GaussianBlur(sig, (blur | 1, blur | 1), 0)
     _, mask = cv2.threshold(sig, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -87,12 +107,18 @@ def foreground_mask(img: np.ndarray, signal: str = "green", blur: int = 5, open_
     return _fill_holes(mask)
 
 
-def _typical_area(mask: np.ndarray) -> float:
-    n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-    areas = stats[1:, cv2.CC_STAT_AREA]
-    areas = areas[areas >= 30]
-    # the median component is usually a single, unclumped cell
-    return float(np.median(areas)) if len(areas) else 0.0
+def _typical_radius(mask: np.ndarray, dist: np.ndarray) -> float:
+    """Typical cell radius in pixels.
+
+    Read from the peaks of the distance transform: the centre of a cell is about one radius
+    from the background whether the cell is isolated or part of a clump, so (unlike blob
+    areas) this still works on dense smears where most cells touch."""
+    peaks = (dist >= cv2.dilate(dist, np.ones((7, 7), np.uint8))) & (dist >= 3) & (mask > 0)
+    values = dist[peaks]
+    if len(values) == 0:
+        return 0.0
+    # specks and debris give small peaks; real cells give the upper part of the distribution
+    return float(np.percentile(values, 75))
 
 
 def flood_watershed(relief: np.ndarray, markers: np.ndarray, region: np.ndarray, levels: int = 48) -> np.ndarray:
@@ -119,24 +145,40 @@ def flood_watershed(relief: np.ndarray, markers: np.ndarray, region: np.ndarray,
     return labels.astype(np.int32)
 
 
+def h_maxima(dist: np.ndarray, h: float) -> np.ndarray:
+    """Seeds = tops of the "domes" of ``dist`` that are at least ``h`` high.
+
+    Morphological reconstruction by dilation of (dist - h) under dist flattens every peak
+    whose height above its surrounding saddle is less than h; dist - reconstruction is then
+    exactly h on the tops of the remaining peaks."""
+    marker = np.maximum(dist - h, 0).astype(np.float32)
+    kernel = np.ones((3, 3), np.uint8)
+    while True:
+        grown = np.minimum(cv2.dilate(marker, kernel), dist)
+        if np.array_equal(grown, marker):
+            break
+        marker = grown
+    return ((dist - marker) >= h - 1e-3) & (dist > 0)
+
+
 def segment_cells(
     img: np.ndarray,
     signal: str = "green",
     blur: int = 5,
     open_iter: int = 2,
+    flatten: bool = True,
     min_area: float | None = None,
-    min_distance: int | None = None,
-    peak_ratio: float = 0.4,
+    split_depth: float = 0.1,
+    clear_border: bool = True,
     keep_steps: bool = False,
 ) -> Segmentation:
     """Segment and count cells in a blood smear image (BGR uint8).
 
     min_area      drop objects smaller than this (pixels); default 20% of a typical cell
-    min_distance  window (pixels) for finding one distance-map peak per cell; default
-                  ~ the radius of a typical cell. Lower it if touching cells stay merged,
-                  raise it if single cells get split.
-    peak_ratio    a peak must be at least this fraction of a typical cell radius from the
-                  background (ignores peaks in thin bridges between cells)
+    split_depth   h for the h-maxima seeds, as a fraction of a typical cell radius. Lower
+                  it if touching cells stay merged, raise it if single cells get split.
+    clear_border  drop cells that touch the image edge
+    flatten       correct uneven illumination (white top-hat) before thresholding
     """
     from scipy import ndimage
 
@@ -145,15 +187,13 @@ def segment_cells(
     steps: dict[str, np.ndarray] = {}
     if keep_steps:
         steps["1. input"] = img
-        steps["2. foreground signal"] = foreground_signal(img, signal)
+        steps["2. foreground signal" + (" (top-hat)" if flatten else "")] = foreground_signal(img, signal, flatten)
 
-    mask = foreground_mask(img, signal, blur, open_iter)
-    typical = _typical_area(mask)
-    radius = max(2.0, np.sqrt(typical / np.pi)) if typical else 10.0
+    mask = foreground_mask(img, signal, blur, open_iter, flatten)
+    radius = _typical_radius(mask, cv2.distanceTransform(mask, cv2.DIST_L2, 5)) or 10.0
+    typical = float(np.pi * radius**2)
     if min_area is None:
         min_area = 0.2 * typical
-    if min_distance is None:
-        min_distance = max(3, int(radius))
 
     # remove specks smaller than min_area
     n, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
@@ -168,10 +208,8 @@ def segment_cells(
     if keep_steps:
         steps["4. distance transform"] = dist
 
-    # markers: local maxima of the distance map, one per cell
-    k = 2 * min_distance + 1
-    local_max = cv2.dilate(dist, np.ones((k, k), np.uint8))  # square window: much faster than a disc
-    peaks = ((dist >= local_max) & (dist >= peak_ratio * radius) & (mask > 0)).astype(np.uint8)
+    # markers: h-maxima of the distance map, one per cell
+    peaks = (h_maxima(dist, split_depth * radius) & (mask > 0)).astype(np.uint8)
     n_markers, markers = cv2.connectedComponents(peaks, connectivity=8)
 
     # make sure every blob has at least one marker (small cells next to big ones)
@@ -188,15 +226,32 @@ def segment_cells(
 
     # watershed on the inverted distance map: each cell centre is a basin and the "neck"
     # between two touching cells is a ridge, so floods from neighbouring seeds meet there.
-    labels = flood_watershed(dist.max() - dist, markers, mask > 0)
+    # Only clumps (blobs with 2+ seeds) need flooding; a blob with one seed is one cell.
+    seeds_per_blob = np.bincount(blobs[markers > 0], minlength=n_blobs)
+    single = np.zeros(n_blobs, np.int32)
+    ys, xs = np.nonzero(markers)
+    for b, lab in zip(blobs[ys, xs], markers[ys, xs]):
+        if seeds_per_blob[b] == 1:
+            single[b] = lab
+    single[0] = 0
+    labels = single[blobs]
+    relief = dist.max() - dist
+    for b, sl in enumerate(ndimage.find_objects(blobs), start=1):
+        if sl is None or seeds_per_blob[b] < 2:
+            continue
+        region = blobs[sl] == b
+        flooded = flood_watershed(relief[sl], np.where(region, markers[sl], 0), region)
+        labels[sl][region] = flooded[region]
 
+    h, w = labels.shape
     cells: list[Cell] = []
     for i, sl in enumerate(ndimage.find_objects(labels), start=1):
         if sl is None:
             continue
         m = labels[sl] == i
         area = int(m.sum())
-        if area < min_area:
+        on_border = sl[0].start == 0 or sl[1].start == 0 or sl[0].stop == h or sl[1].stop == w
+        if area < min_area or (clear_border and on_border):
             labels[sl][m] = 0
             continue
         cells.append(Cell(len(cells) + 1, sl[1].start, sl[0].start, sl[1].stop, sl[0].stop, area, m))
