@@ -14,6 +14,8 @@ Both are scored against the same expert annotations, on smears neither has seen.
 
 > ⚠️ Educational project only. Not a diagnostic tool.
 
+> 🚀 **Fastest route:** open [notebooks/malaria_project.ipynb](notebooks/malaria_project.ipynb) in Kaggle or Colab and run it top to bottom. It does every step on this page on a free GPU.
+
 ---
 
 ## The data
@@ -101,7 +103,7 @@ The features:
 
 ### 4. Deep learning: the YOLO detector and classifier (detection member)
 
-On Kaggle or Colab ([notebook](notebooks/train_colab_kaggle.ipynb)):
+On Kaggle or Colab (the [malaria notebook](notebooks/malaria_project.ipynb) runs every step below):
 
 ```bash
 dsip prepare -c configs/malaria_detection.yaml      # uses data/raw/bbbc041_yolo
