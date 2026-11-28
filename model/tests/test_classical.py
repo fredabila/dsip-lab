@@ -166,10 +166,11 @@ def test_convert_bbbc041(tmp_path):
     r = rows[0]
     assert float(r["parasitaemia"]) == 100 * int(r["infected"]) / int(r["rbc_total"])
 
-    # crops only from train/valid smears, never from test smears (no leakage)
+    # crops only from train smears, never from valid/test smears (no leakage into
+    # `dsip parasitaemia --split valid|test`)
     crop_ids = {p.name for p in (out / "crops").iterdir()}
-    test_ids = {p.stem for p in (out / "test" / "images").iterdir()}
-    assert crop_ids and not crop_ids & test_ids
+    train_ids = {p.stem for p in (out / "train" / "images").iterdir()}
+    assert crop_ids and crop_ids <= train_ids
     crop = cv2.imread(str(next((out / "crops").rglob("*.png"))))
     assert crop[0, 0].sum() == 0  # background blacked out, like the NIH cell images
 
@@ -215,8 +216,9 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
 
     from dsip.parasitaemia import run
 
-    svm = run_dirs[0]
-    summary = run("data/raw/bbbc041_yolo", classical=svm, out="runs/par")
+    # the Random Forest transfers best from box crops to segmented cells (see MALARIA_PROJECT.md)
+    rf = next(p for p in run_dirs if p.name.startswith("classical_rf_"))
+    summary = run("data/raw/bbbc041_yolo", classical=rf, out="runs/par")
     s = summary["classical"]
     assert s["parasitaemia_MAE_points"] < 10, s
     assert s["cell_localisation_IoU50"]["f1"] > 0.8, s

@@ -22,11 +22,16 @@ file is a list of entries like::
     <out>/train|valid|test/labels/*.txt     (use with configs/malaria_detection.yaml)
     <out>/data.yaml
     <out>/ground_truth.csv                  per-image cell counts and true parasitaemia
-    <out>/crops/<image_id>/<class>/*.png    single-cell crops from the train/valid images
+    <out>/crops/<image_id>/<class>/*.png    single-cell crops from the TRAIN smears only
                                             (use with configs/malaria_bbbc041_cells.yaml)
 
-The official test images are never used for crops, so ``dsip parasitaemia`` can measure
-the cell classifiers on smears they have never seen.
+Crops never come from the valid or test smears, so ``dsip parasitaemia`` can measure the
+cell classifiers on smears they have never seen, in two settings:
+
+* ``--split valid``: held-out smears from the same source as the training smears
+* ``--split test``: the official BBBC041 test smears, which come from a different
+  microscope (1944x1383 JPEG vs 1600x1200 PNG) and have more early "ring" stage parasites,
+  so they also measure how well a method copes with a new lab (domain shift).
 """
 
 from __future__ import annotations
@@ -164,8 +169,10 @@ def _yolo_lines(a: Annotated, scheme: dict[str, str | None], names: list[str]) -
 
 
 def mask_cell_crop(crop: np.ndarray) -> np.ndarray:
-    """Black out the background around the cell in a bounding-box crop, so crops look like
-    the NIH malaria cell images (cell on a black background)."""
+    """Black out the background around the cell in a bounding-box crop and crop tightly to
+    the cell, so crops look like the NIH malaria cell images (cell on a black background)
+    AND are framed exactly like the cells cut out by ``dsip.segment`` (Cell.crop). Same
+    framing matters: after resizing, size features such as area depend on it."""
     from dsip.segment import foreground_mask
 
     mask = foreground_mask(crop)
@@ -177,10 +184,11 @@ def mask_cell_crop(crop: np.ndarray) -> np.ndarray:
     cy, cx = h // 2, w // 2
     centre = lab[cy, cx]
     keep = centre if centre > 0 else 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    cell = (lab == keep).astype(np.uint8) * 255
+    cell = lab == keep
     out = crop.copy()
-    out[cell == 0] = 0
-    return out
+    out[~cell] = 0
+    ys, xs = np.nonzero(cell)
+    return out[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
 
 
 def convert(
@@ -233,7 +241,7 @@ def convert(
             lines = _yolo_lines(a, mapping, names)
             (out / split / "labels" / f"{a.stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
             gt_rows.append({"split": split, **ground_truth_counts(a)})
-            if crops and split != "test":
+            if crops and split == "train":
                 n_crops.update(_write_crops(a, out / "crops"))
 
     (out / "data.yaml").write_text(
@@ -254,7 +262,7 @@ def convert(
     print(f"Images per split: {summary['images']}")
     print(f"YOLO classes: {names}")
     if crops:
-        print(f"Cell crops (train/valid images only): {dict(n_crops)}")
+        print(f"Cell crops (train smears only): {dict(n_crops)}")
     if missing:
         print(f"WARNING: {missing} annotated images were not found on disk")
     print(f"Saved to {out}")
@@ -269,8 +277,10 @@ def _write_crops(a: Annotated, crops_dir: Path) -> Counter:
     for i, b in enumerate(a.boxes):
         if b.category not in ("red blood cell", *INFECTED):
             continue  # crops are for the rbc classifier: skip leukocytes and "difficult"
-        x1, y1 = max(0, int(b.x1)), max(0, int(b.y1))
-        x2, y2 = min(a.width, int(round(b.x2))), min(a.height, int(round(b.y2)))
+        # pad the expert box by 10% so a tightly drawn box doesn't clip the cell edge
+        px, py = 0.1 * (b.x2 - b.x1), 0.1 * (b.y2 - b.y1)
+        x1, y1 = max(0, int(b.x1 - px)), max(0, int(b.y1 - py))
+        x2, y2 = min(a.width, int(round(b.x2 + px))), min(a.height, int(round(b.y2 + py)))
         if x2 - x1 < 8 or y2 - y1 < 8:
             continue
         label = "parasitized" if b.infected else "uninfected"
