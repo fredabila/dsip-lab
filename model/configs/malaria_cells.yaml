@@ -13,6 +13,10 @@ data:
   class_map:
     Parasitized: parasitized
     Uninfected: uninfected
+  # Each file name starts with its patient ID (C1_..., C33P1thinF_..., C37BP2_...).
+  # Grouping on it keeps every patient's cells in ONE split: 200 groups = the
+  # 200 patients (150 infected, 50 uninfected). Without it, the test score is inflated.
+  group_pattern: '^(C\d+)'
   split: {val: 0.15, test: 0.15}
   balance: none          # dataset is already 50/50
   max_per_class: null    # set e.g. 2000 for a quick CPU run

@@ -272,7 +272,8 @@ Each line of a `.txt` file is one object: `class_number center_x center_y width 
 | `data.source` | Where your raw images are | `data/raw/cell_images` |
 | `data.class_map` | Renames folders to class names. **Folders not listed are ignored.** | `"0": benign` |
 | `data.exclude` | Skips files matching a pattern, e.g. segmentation masks | `["*_mask*"]` |
-| `data.group_level` | Keeps all images of one patient in the same split (see below) | `1` |
+| `data.group_level` | Keeps all images of one patient in the same split, when a **folder** names the patient (see below) | `1` |
+| `data.group_pattern` | Same, when the patient ID is in the **file name**: a regular expression whose `(...)` captures it | `'^(C\d+)'` |
 | `data.split` | Fraction of images held out for validation and test | `{val: 0.15, test: 0.15}` |
 | `data.balance` | Fixes unequal class sizes: `none`, `oversample` (copy the smaller class) or `undersample` (drop part of the bigger class) | `oversample` |
 | `data.max_per_class` | Uses only N images per class: great for quick tests | `500` |
@@ -300,6 +301,14 @@ data/raw/idc/10253/0/img.png        ← patient folder "10253", label folder "0"
 ```
 
 `breast_histopathology_idc.yaml` already does this.
+
+If the patient ID is in the **file name** instead, use `group_pattern`. For example, NIH malaria files are named like `C33P1thinF_IMG_..._cell_12.png`, where `C33` is the patient:
+
+```yaml
+group_pattern: '^(C\d+)'     # the part inside ( ) is the patient ID
+```
+
+`malaria_cells.yaml` already does this. When you run `dsip prepare`, it prints how many groups (patients) it found. Check that this matches what the dataset says.
 
 ---
 
@@ -472,6 +481,7 @@ Other ideas:
 | `No training images for class(es)` | Too few images (or patients) for the split. Use more data or a smaller `split`. |
 | `No trained runs found` | Run `dsip train` first, or pass `--run <folder>` |
 | `CUDA out of memory` | Lower `train.batch` (e.g. 16 or 8) or `imgsz` |
+| `DefaultCPUAllocator: not enough memory`, or training gets slower and slower on a laptop | You're out of RAM. Close other apps and use fewer data-loading processes: `dsip train ... --workers 2 --batch 32`. For a quick first run, add `--fraction 0.3` to train on 30% of the images. |
 | Training is very slow | You're on CPU. Use Kaggle/Colab, or set `max_per_class: 1000` and a smaller `imgsz` |
 | Kaggle CLI says `401 Unauthorized` | Put your `kaggle.json` token in `~/.kaggle/` (Windows: `C:\Users\<you>\.kaggle\`). Get it from Kaggle → Settings → **Create New Token**. |
 | Download of `yolo11n-cls.pt` fails | The first training run needs internet (on Kaggle, switch **Internet** on) |
@@ -511,7 +521,7 @@ dsip ops                                        # list all filters and their par
 dsip preview  -c configs/X.yaml --spectrum      # figure of the filter pipeline
 dsip preview  -c configs/X.yaml --images a.png b.png   # ...on specific images
 dsip prepare  -c configs/X.yaml [--overwrite] [--source PATH]
-dsip train    -c configs/X.yaml [--epochs 10] [--batch 16] [--device 0|cpu] [--model yolo11s-cls.pt] [--no-eval]
+dsip train    -c configs/X.yaml [--epochs 10] [--batch 16] [--device 0|cpu] [--workers 2] [--fraction 0.3] [--model yolo11s-cls.pt] [--no-eval]
 dsip evaluate -c configs/X.yaml [--threshold 0.3] [--target-sensitivity 0.9] [--split val]
 dsip predict  -c configs/X.yaml path/to/images_or_folder [--threshold 0.3]
 dsip compare  [--out comparison.csv]            # metrics of all runs side by side

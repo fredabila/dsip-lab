@@ -81,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--batch", type=int)
     p.add_argument("--imgsz", type=int)
     p.add_argument("--device", help="e.g. 0 for first GPU, cpu, mps")
+    p.add_argument("--workers", type=int, help="Data-loading processes (lower it, e.g. 2, if you run out of RAM)")
+    p.add_argument("--fraction", type=float, help="Train on this fraction of the training set, e.g. 0.3 for a quick run")
     p.add_argument("--model", help="Override model weights, e.g. yolo11s-cls.pt")
     p.add_argument("--no-eval", action="store_true", help="Skip test-set evaluation after training")
 
@@ -135,7 +137,16 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load_config(args.config)
         if args.model:
             cfg.model = cfg.raw["model"] = args.model
-        run_dir = train(cfg, run_name=args.name, epochs=args.epochs, batch=args.batch, imgsz=args.imgsz, device=args.device)
+        run_dir = train(
+            cfg,
+            run_name=args.name,
+            epochs=args.epochs,
+            batch=args.batch,
+            imgsz=args.imgsz,
+            device=args.device,
+            workers=args.workers,
+            fraction=args.fraction,
+        )
         if not args.no_eval:
             from dsip.config import load_config as _lc
             from dsip.evaluate import evaluate

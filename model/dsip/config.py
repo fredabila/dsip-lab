@@ -31,6 +31,7 @@ class Config:
     classes: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     group_level: int | None = None
+    group_pattern: str | None = None
     split: dict[str, float] = field(default_factory=lambda: {"val": 0.15, "test": 0.15})
     balance: str = "none"
     max_per_class: int | None = None
@@ -79,6 +80,15 @@ def from_dict(raw: dict[str, Any]) -> Config:
     split = {"val": 0.15, "test": 0.15, **(data.get("split") or {})}
     if split["val"] + split["test"] >= 1:
         raise ValueError("data.split val + test must be < 1")
+    if data.get("group_pattern"):
+        import re
+
+        try:
+            re.compile(data["group_pattern"])
+        except re.error as e:
+            raise ValueError(f"data.group_pattern is not a valid regular expression: {e}") from e
+        if data.get("group_level") is not None:
+            raise ValueError("Use either data.group_level or data.group_pattern, not both")
 
     cfg = Config(
         name=name,
@@ -92,6 +102,7 @@ def from_dict(raw: dict[str, Any]) -> Config:
         classes=[str(c) for c in (data.get("classes") or [])],
         exclude=list(data.get("exclude") or []),
         group_level=data.get("group_level"),
+        group_pattern=data.get("group_pattern"),
         split=split,
         balance=balance,
         max_per_class=data.get("max_per_class"),

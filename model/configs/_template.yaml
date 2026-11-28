@@ -27,6 +27,10 @@ data:
   #   0 = the label folder itself, 1 = its parent (e.g. <patient>/<label>/img.png)
   # Leave null when every image is independent.
   group_level: null
+  # ...or, if the patient ID is in the FILE NAME instead of a folder, give a regular
+  # expression whose first (...) group captures it, e.g. '^(C\d+)' for C33_cell_1.png.
+  # Use group_level OR group_pattern, not both.
+  # group_pattern: '^(P\d+)_'
 
   split: {val: 0.15, test: 0.15}   # the rest is train
   balance: none                    # none | oversample | undersample (train split only)

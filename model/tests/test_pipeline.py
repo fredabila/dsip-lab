@@ -136,6 +136,34 @@ def test_classify_end_to_end(tmp_path, monkeypatch):
     assert preview(cfg, n=2, spectrum=True).exists()
 
 
+def test_group_pattern_keeps_patients_in_one_split(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    img = np.full((16, 16, 3), 128, np.uint8)
+    for patient in range(10):
+        for label in ("Parasitized", "Uninfected"):
+            for k in range(3):
+                save_image(tmp_path / "raw" / label / f"C{patient}P{patient + 50}ThinF_IMG_1_cell_{k}.png", img + k + patient)
+    save_image(tmp_path / "raw" / "Uninfected" / "odd_name.png", img + 100)
+    cfg = from_dict(
+        {
+            "name": "grp",
+            "data": {"source": "raw", "group_pattern": r"^(C\d+P\d+)", "split": {"val": 0.2, "test": 0.2}},
+        }
+    )
+    from dsip.prepare import prepare
+
+    summary = prepare(cfg, workers=2)
+    assert summary["n_groups"] == 11  # 10 patients + the unmatched file on its own
+    rows = [r.split(",") for r in (tmp_path / cfg.output / "manifest.csv").read_text().strip().splitlines()[1:]]
+    splits = {}
+    for split, _, group, *_ in rows:
+        splits.setdefault(group, set()).add(split)
+    assert all(len(s) == 1 for s in splits.values())
+
+    with pytest.raises(ValueError, match="not a valid regular expression"):
+        from_dict({"name": "x", "data": {"group_pattern": "("}})
+
+
 def test_detect_end_to_end(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     raw = tmp_path / "raw"

@@ -19,6 +19,7 @@ import fnmatch
 import hashlib
 import json
 import random
+import re
 import shutil
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -94,7 +95,7 @@ def _split_items(items: list[Item], cfg: Config, rng: random.Random) -> None:
             acc += w
         return result
 
-    if cfg.group_level is not None:
+    if cfg.group_level is not None or cfg.group_pattern:
         groups = defaultdict(list)
         for it in items:
             groups[it.group].append(it)
@@ -178,8 +179,18 @@ def _reset_output(out: Path, overwrite: bool) -> None:
 # ------------------------------------------------------------ classification
 
 
+def _group_from_name(pattern: re.Pattern, path: Path) -> str | None:
+    """Patient/slide id from the file name: the first capture group, or the whole match."""
+    m = pattern.search(path.name)
+    if not m:
+        return None
+    return m.group(1) if m.groups() else m.group(0)
+
+
 def collect_classify(cfg: Config) -> list[Item]:
     root = _check_source(cfg)
+    pattern = re.compile(cfg.group_pattern) if cfg.group_pattern else None
+    unmatched = 0
     items: list[Item] = []
     for p in _images(root, cfg.exclude):
         folder = p.parent.name
@@ -195,9 +206,19 @@ def collect_classify(cfg: Config) -> list[Item]:
             parts = p.relative_to(root).parts[:-1]
             idx = len(parts) - 1 - int(cfg.group_level)
             group = parts[idx] if idx >= 0 else parts[0]
+        elif pattern is not None:
+            group = _group_from_name(pattern, p)
+            if group is None:
+                unmatched += 1
+                group = p.relative_to(root).as_posix()
         else:
             group = p.relative_to(root).as_posix()
         items.append(Item(p, label, group, dst_name=_unique_name(p, root)))
+    if pattern is not None:
+        n_groups = len({it.group for it in items})
+        print(f"Grouping by file-name pattern: {n_groups} groups (patients/slides)")
+        if unmatched:
+            print(f"  WARNING: {unmatched} file names did not match group_pattern; each is its own group")
     if not items:
         raise ValueError(
             f"No labelled images found under {root}. Images must sit in folders named after "
@@ -360,6 +381,8 @@ def _summarise(items: list[Item], cfg: Config, errors: list[str]) -> dict:
         "preprocess": cfg.preprocess,
         "balance": cfg.balance,
         "group_level": cfg.group_level,
+        "group_pattern": cfg.group_pattern,
+        "n_groups": len({it.group for it in items}),
         "counts": {s: dict(table[s]) for s in SPLITS if s in table},
         "errors": errors[:50],
         "n_errors": len(errors),
