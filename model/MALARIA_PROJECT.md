@@ -43,7 +43,7 @@ This writes:
 
 - `train/`, `valid/` and `test/` folders in YOLO format, plus `data.yaml`, with classes `rbc`, `wbc` and `parasitized`. The four parasite life stages (ring, trophozoite, schizont, gametocyte) are merged into `parasitized`; use `--scheme stages` to keep them separate.
 - `ground_truth.csv`: for every smear, the true cell counts and parasitaemia.
-- `crops/<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out. These come from the **training smears only**, so the test smears stay unseen.
+- `crops/<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out and cropped tightly, just like the cells the segmentation cuts out. These come from the **train smears only**, so the `valid` and `test` smears stay unseen.
 
 Quick test first: add `--limit 20 --overwrite`.
 
@@ -53,16 +53,29 @@ Quick test first: add `--limit 20 --overwrite`.
 dsip segment data/raw/bbbc041_yolo/test/images/<some image>.png
 ```
 
-This saves `figures/segmentation/<image>_segmentation.png`, a 7-panel figure ready for the report: input → foreground signal → Otsu + morphology → distance transform → markers → watershed → result.
+This saves `figures/segmentation/<image>_segmentation.png`, a 7-panel figure ready for the report:
+
+1. input
+2. foreground signal after **top-hat illumination correction**
+3. Otsu + morphology
+4. distance transform
+5. **h-maxima** markers
+6. watershed
+7. result
+
+Cells touching the image edge are dropped. The BBBC041 experts didn't label them either.
 
 Tune it if needed:
 
 | Problem in the figure | Try |
 |---|---|
-| Touching cells counted as one | `--min-distance 15` (smaller = split more) |
-| Single cells split in two | `--min-distance 30` |
-| Background specks counted as cells | `--min-area 400` |
+| Touching cells counted as one | `--split-depth 0.05` (smaller = split more; default 0.1) |
+| Single cells split in two | `--split-depth 0.2` |
+| Background specks counted as cells | `--min-area 2000` |
 | Pale cells missed | `--signal saturation` |
+| You want edge cells counted | `--keep-border` |
+
+**Tune on `train` or `valid` smears, never on `test`.** Otherwise your test result is optimistic.
 
 The code is in [dsip/segment.py](dsip/segment.py). Each step is commented with the theory.
 
@@ -131,6 +144,15 @@ It saves these in `runs/parasitaemia/<time>/`:
 
 You can run it with just `--classical` (no GPU needed) or just `--detector-config`.
 
+**Run it twice, and report both:**
+
+| `--split` | Smears | What it measures |
+|---|---|---|
+| `valid` | Held-out smears from the same lab and microscope as training | How well each method works "at home" |
+| `test` | The official BBBC041 test smears, from a **different microscope** (1944×1383 JPEG vs 1600×1200 PNG), with more early-stage "ring" parasites (training is mostly trophozoites) | How well each method copes with a new lab (**domain shift**) |
+
+The gap between the two rows is one of the most interesting results you can show.
+
 ---
 
 ## Suggested experiments for the report
@@ -143,10 +165,20 @@ You can run it with just `--classical` (no GPU needed) or just `--detector-confi
 6. **Cross-dataset test (advanced):** train the classifier on the NIH cells (`configs/malaria_cells.yaml`, P. falciparum) and test on BBBC041 smears (P. vivax), to see how well it generalises to another lab and species.
 7. **Cost:** seconds per image for each method, CPU vs GPU.
 
+## What we found when testing on real BBBC041 smears
+
+Before handing this over, we ran every step on a small sample of the real data: 4 training and 4 test smears. That's too few for real results, but enough to see how the methods behave:
+
+- **Segmentation works well on typical smears** (cell localisation F1 about 0.8–0.95), after adding top-hat illumination correction (the corners of many images are darker) and h-maxima seeds (stops single lumpy cells being split in two).
+- **Very dense, heavily infected smears are hard for the classical pipeline** (F1 about 0.35): cells touch in long chains and debris is everywhere. A learned detector should do much better here. Show this in the report.
+- **Domain shift is real.** A classifier trained on training-lab cells gave infected test-lab cells much lower scores (mean 0.26 vs 0.89 at home). The ranking survives, but the 0.5 threshold doesn't. Ideas to discuss or try: colour/stain normalisation (`reinhard_normalize`), and features that don't depend on absolute colour.
+- **The Random Forest transferred better than the SVM** from training crops to segmented cells. Try both with `--classical`.
+- **The annotations have gaps:** a few complete, clearly visible cells (even infected ones) have no box. Some "false positives" are really missing labels.
+
 ## Known limitations (put these in the report)
 
 - **White blood cells:** the classical pipeline counts every segmented cell, including the rare white blood cells, and its classifier only knows parasitized vs uninfected. The YOLO detector has a separate `wbc` class.
-- **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Small differences between the two can lower its accuracy. On our synthetic test it underestimated parasitaemia slightly.
+- **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Both are now masked and cropped tightly the same way, but segmentation outlines aren't perfect, and that costs some accuracy, more for the SVM than the Random Forest.
 - **Domain shift:** BBBC041 comes from specific microscopes and labs. Results won't directly carry over to smears from a Ghanaian clinic.
 - **Annotations:** cells marked "difficult" are dropped from both training and the ground truth.
 
