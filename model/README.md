@@ -449,6 +449,7 @@ Other ideas:
 ## 9. Working as a group
 
 - **One person sets up**, pushes the config to the group repo, and everyone else pulls it.
+- **Everyone runs `pre-commit install` once** (see [SAFETY.md](../SAFETY.md)), so secrets, big files and notebook outputs get blocked automatically.
 - **Don't commit datasets, runs or weights.** They are large and already ignored by git. Share trained runs as a zip (Google Drive, etc.) instead.
 - **Give every experiment its own config file and `name`,** so results never overwrite each other and you can always see exactly what produced a number.
 - A good split of work:

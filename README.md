@@ -16,6 +16,8 @@ Pick a topic, such as breast cancer detection or malaria parasite detection, and
 
 > ⚠️ For learning only. Models trained here are not medical devices and must never be used to diagnose real patients.
 
+> 🔒 **Every group member: read [SAFETY.md](SAFETY.md)** (data, secrets and ethics rules) and run the one-time `pre-commit install` setup it describes.
+
 ---
 
 ## Start here

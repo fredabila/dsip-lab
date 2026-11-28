@@ -19,6 +19,13 @@ def demo(cfg: Config, run_dir: Path, share: bool = False, port: int = 7860) -> N
     except ImportError as e:
         raise ImportError('The demo needs gradio: pip install -e ".[demo]"') from e
 
+    if share:
+        print(
+            "WARNING: --share creates a PUBLIC link: anyone who has it can use your demo "
+            "for the next 72 hours. Only upload images you are allowed to share, never "
+            "real patient images. Stop the demo (Ctrl+C) when you're done."
+        )
+
     pred = Predictor(cfg, run_dir)
 
     def run(image):

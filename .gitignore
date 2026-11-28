@@ -1,12 +1,124 @@
-model/dataset
-ppe.zip
-# dsip lab (model/)
+# =====================================================================
+# DSIP Lab .gitignore
+# Rule of thumb: commit CODE and CONFIGS only. Never commit datasets,
+# patient images, trained runs, or secrets. Share those another way
+# (Google Drive, Kaggle datasets) — see SAFETY.md.
+# =====================================================================
+
+# ---------- Secrets & credentials (NEVER commit) ----------
+.env
+.env.*
+!.env.example
+**/.env.example.local
+kaggle.json
+**/.kaggle/
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+client_secret*.json
+token.json
+secrets.*
+.netrc
+roboflow*.json
+# Claude Code / editor-local settings
+.claude/settings.local.json
+
+# ---------- Datasets & medical images (privacy + size) ----------
 model/data/
+model/dataset/
+data/
+datasets/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+# medical image formats — these can contain patient identifiers in headers
+*.dcm
+*.dicom
+*.nii
+*.nii.gz
+*.mha
+*.mhd
+*.nrrd
+*.svs
+*.ndpi
+*.tif
+*.tiff
+
+# ---------- Training outputs ----------
 model/runs/
 model/figures/
-model/**/*.pt
-model/**/*.onnx
-model/**/*.egg-info/
-model/.venv/
+runs/
+wandb/
+mlruns/
+lightning_logs/
+*.cache
+
+# ---------- Model weights ----------
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+*.tflite
+*.torchscript
+*.mlmodel
+*.mlpackage/
+*.safetensors
+*_saved_model/
+*_openvino_model/
+# The backend example needs its demo weights to run, so keep this one file.
+!backend/models/helmax_ppe.pt
+
+# ---------- Python ----------
 __pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+pip-wheel-metadata/
+.venv/
+venv/
+env/
+.python-env/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+*.nbconvert.ipynb
+
+# ---------- Gradio demo ----------
+.gradio/
+flagged/
+
+# ---------- OS & editors ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# ---------- Mobile (see also mobile/.gitignore) ----------
+node_modules/
+
+# ---------- Misc ----------
+ppe.zip
+*.log

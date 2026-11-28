@@ -1,0 +1,22 @@
+# Normalise line endings so Windows and macOS/Linux group members
+# don't produce noisy whole-file diffs.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Notebooks: treat as text, but don't try to merge line-by-line
+*.ipynb text eol=lf merge=union
+
+# Binary files: never touch line endings, never diff
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pt   binary
+*.pth  binary
+*.onnx binary
+*.zip  binary
+*.pdf  binary

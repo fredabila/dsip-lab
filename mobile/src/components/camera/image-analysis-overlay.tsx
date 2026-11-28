@@ -7,7 +7,7 @@ export function ImageAnalysisOverlay() {
     <BlurView
       intensity={80}
       tint="dark"
-      style={StyleSheet.absoluteFill}  
+      style={StyleSheet.absoluteFill}
       className="items-center justify-center"
     >
       <Spinner size="lg" />
