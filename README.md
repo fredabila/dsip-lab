@@ -51,11 +51,14 @@ Then download a dataset and follow [section 4 of the guide](model/README.md#4-yo
 |---|---|---|
 | **Malaria** | Says whether a single blood cell is infected or not | `model/configs/malaria_cells.yaml` |
 | **Malaria** | Finds and counts parasites in a whole blood-smear image | `model/configs/malaria_detection.yaml` |
+| **Malaria** | Classifies BBBC041 cell crops: deep learning **and** classical (features + SVM/RF) | `model/configs/malaria_bbbc041_cells.yaml` |
 | **Breast cancer** | Spots invasive cancer (IDC) in tissue images under a microscope | `model/configs/breast_histopathology_idc.yaml` |
 | **Breast cancer** | Classifies ultrasound scans as benign, malignant or normal | `model/configs/breast_ultrasound.yaml` |
 | **Your own topic** | Anything with folders of labelled images: X-rays, skin lesions, retina scans, MRI, ... | `model/configs/_template.yaml` |
 
 Each config says which public dataset to download and where to put it.
+
+**Malaria project (this year's class topic):** the full classical vs deep-learning workflow, including segmentation, cell counting and parasitaemia, is in [model/MALARIA_PROJECT.md](model/MALARIA_PROJECT.md).
 
 ---
 
@@ -65,8 +68,9 @@ Each config says which public dataset to download and where to put it.
 dsip-lab/
 ├── model/                      ← the DSIP Lab toolkit (this is what you use)
 │   ├── README.md               full student guide
+│   ├── MALARIA_PROJECT.md      malaria project: classical pipeline vs YOLO
 │   ├── configs/                one settings file per project
-│   ├── dsip/                   the toolkit's code (filters in dsip/preprocess.py)
+│   ├── dsip/                   the toolkit's code (filters in preprocess.py, segmentation in segment.py)
 │   ├── notebooks/              Kaggle/Colab notebook
 │   ├── tests/                  self-test (run: pytest)
 │   └── train/                  older example: PPE (hard-hat) detection notebook
