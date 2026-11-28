@@ -102,15 +102,6 @@ def _binary_metrics(y: np.ndarray, p: np.ndarray, threshold: float) -> dict:
 def evaluate_classify(
     cfg: Config, run_dir: Path, split: str = "test", threshold: float = 0.5, target_sensitivity: float = 0.95
 ) -> dict:
-    from sklearn.metrics import (
-        accuracy_score,
-        average_precision_score,
-        balanced_accuracy_score,
-        classification_report,
-        confusion_matrix,
-        roc_auc_score,
-        roc_curve,
-    )
     from ultralytics import YOLO
 
     model = YOLO(str(weights_path(run_dir)))
@@ -139,9 +130,40 @@ def evaluate_classify(
         results = model.predict([str(f) for f in files[i : i + batch]], imgsz=cfg.imgsz, verbose=False)
         probs += [r.probs.data.cpu().numpy() for r in results]
     probs = np.stack(probs)
-    y = np.array(labels)
 
-    pos = index.get(cfg.positive_class) if cfg.positive_class else None
+    out = run_dir / f"eval_{split}"
+    metrics = report_classification(
+        files, np.array(labels), probs, names, out, split, cfg.positive_class, threshold, target_sensitivity
+    )
+    return metrics
+
+
+def report_classification(
+    files: list,
+    y: np.ndarray,
+    probs: np.ndarray,
+    names: list[str],
+    out: Path,
+    split: str = "test",
+    positive_class: str | None = None,
+    threshold: float = 0.5,
+    target_sensitivity: float = 0.95,
+    extra: dict | None = None,
+) -> dict:
+    """Metrics, plots, predictions.csv and metrics.json for any classifier's scores
+    (YOLO or classical), so every method is measured the same way."""
+    from sklearn.metrics import (
+        accuracy_score,
+        average_precision_score,
+        balanced_accuracy_score,
+        classification_report,
+        confusion_matrix,
+        roc_auc_score,
+        roc_curve,
+    )
+
+    index = {n: i for i, n in enumerate(names)}
+    pos = index.get(positive_class) if positive_class else None
     if pos is None and len(names) == 2:
         pos = 1
     if pos is not None and len(names) == 2:
@@ -149,13 +171,13 @@ def evaluate_classify(
     else:
         pred = probs.argmax(1)
 
-    out = run_dir / f"eval_{split}"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     present = sorted(set(y) | set(pred))
     report = classification_report(
         y, pred, labels=list(range(len(names))), target_names=names, output_dict=True, zero_division=0
     )
     metrics: dict = {
+        **(extra or {}),
         "split": split,
         "n_images": len(files),
         "classes": names,
