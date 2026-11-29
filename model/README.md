@@ -508,6 +508,8 @@ Many medical datasets are on Kaggle. You can download them in two ways:
      kaggle datasets download -d iarunava/cell-images-for-detecting-malaria -p data/raw --unzip
      ```
 
+For a longer list covering malaria, breast cancer and tuberculosis (with access notes and a download helper), see [`datasets/`](datasets/README.md).
+
 Always read the dataset's **license** and cite it in your report.
 
 ---
