@@ -1,0 +1,262 @@
+# Catalogue of public image datasets for DSIP Lab (malaria, breast cancer, tuberculosis).
+# Read by `python datasets/fetch.py`. Images are NOT stored in git: they download to data/raw/<id>/.
+#
+# access:  open | kaggle (free account + API token) | registration | credentialed | request
+# method:  kaggle (CLI download) | url (direct zip) | manual (follow the page, then unzip into data/raw/<id>/)
+# config:  existing configs/*.yaml that already reads this dataset (null = none yet)
+# Links last checked 2026-11-29: "ok" = page reachable; "blocked" = site refuses scripted
+# requests (403), open it in a browser.
+
+malaria:
+  - id: malaria_cells_kaggle
+    title: "Cell Images for Detecting Malaria (27,558 single-cell crops, parasitized vs uninfected)"
+    task: classify
+    page: https://www.kaggle.com/datasets/iarunava/cell-images-for-detecting-malaria
+    access: kaggle
+    method: kaggle
+    kaggle: iarunava/cell-images-for-detecting-malaria
+    config: configs/malaria_cells.yaml
+    link_check: ok
+  - id: malaria_cells_nlm
+    title: "NLM thin-smear cell crops (same data as above, direct from NIH, about 353 MB)"
+    task: classify
+    page: https://lhncbc.nlm.nih.gov/LHC-research/LHC-projects/image-processing/malaria-datasheet.html
+    access: open
+    method: url
+    url: https://data.lhncbc.nlm.nih.gov/public/Malaria/cell_images.zip
+    config: configs/malaria_cells.yaml
+    link_check: ok
+  - id: malaria_nlm_screener
+    title: "NLM Malaria Screener downloads (P. vivax and P. falciparum smears)"
+    task: detect / classify
+    page: https://www.lhncbc.nlm.nih.gov/LHC-downloads/mobile-app.html
+    access: open
+    method: manual
+    link_check: ok
+  - id: malaria_tfds
+    title: "TensorFlow Datasets copy of the NIH cell crops (loads in one line of code)"
+    task: classify
+    page: https://www.tensorflow.org/datasets/catalog/malaria
+    access: open
+    method: manual
+    link_check: ok
+  - id: bbbc041
+    title: "BBBC041, P. vivax blood smears with bounding boxes (about 2.3 GB)"
+    task: detect
+    page: https://bbbc.broadinstitute.org/BBBC041
+    access: open
+    method: url
+    url: https://data.broadinstitute.org/bbbc/BBBC041/malaria.zip
+    config: configs/malaria_detection.yaml   # after converting boxes to YOLO txt
+    link_check: ok
+  - id: malariasd
+    title: "MalariaSD, infected cell images by parasite stage (IEEE DataPort, free account)"
+    task: classify
+    page: https://ieee-dataport.org/documents/malariasd-malaria-infected-cell-images-dataset
+    access: registration
+    method: manual
+    link_check: ok
+  - id: malaria_stage_zenodo
+    title: "Malaria Stage Classifier dataset (Zenodo, about 445 MB)"
+    task: classify
+    page: https://zenodo.org/record/6866337
+    access: open
+    method: manual
+    link_check: blocked
+  - id: roboflow_malaria_cells_anas
+    title: "Roboflow Universe, malaria-cells (YOLO export available)"
+    task: detect
+    page: https://universe.roboflow.com/anas-islss/malaria-cells-g0etr
+    access: registration
+    method: manual
+    config: configs/malaria_detection.yaml
+    link_check: blocked
+  - id: roboflow_malaria_cells_scunet
+    title: "Roboflow Universe, malaria-cells"
+    task: detect
+    page: https://universe.roboflow.com/scunetdatatestsets/malaria-cells-22ccq
+    access: registration
+    method: manual
+    config: configs/malaria_detection.yaml
+    link_check: blocked
+  - id: roboflow_malaria_original_engbenard
+    title: "Roboflow Universe, original-malaria-cell-images"
+    task: detect
+    page: https://universe.roboflow.com/engbenard/original-malaria-cell-images
+    access: registration
+    method: manual
+    config: configs/malaria_detection.yaml
+    link_check: blocked
+  - id: roboflow_malacell
+    title: "Roboflow Universe, malacell"
+    task: detect
+    page: https://universe.roboflow.com/diary/malacell
+    access: registration
+    method: manual
+    config: configs/malaria_detection.yaml
+    link_check: blocked
+  - id: roboflow_malaria_thesis
+    title: "Roboflow Universe, malaria (version 4)"
+    task: detect
+    page: https://universe.roboflow.com/thesis-op3m2/malaria-wcux6/dataset/4
+    access: registration
+    method: manual
+    config: configs/malaria_detection.yaml
+    link_check: blocked
+
+breast_cancer:
+  - id: cbis_ddsm_kaggle
+    title: "CBIS-DDSM mammography (Kaggle copy)"
+    modality: mammography
+    task: classify / detect / segment
+    page: https://www.kaggle.com/datasets/awsaf49/cbis-ddsm-breast-cancer-image-dataset
+    access: kaggle
+    method: kaggle
+    kaggle: awsaf49/cbis-ddsm-breast-cancer-image-dataset
+    config: null
+    link_check: ok
+  - id: cbis_ddsm_tcia
+    title: "CBIS-DDSM mammography (original, The Cancer Imaging Archive)"
+    modality: mammography
+    task: classify / detect / segment
+    page: https://www.cancerimagingarchive.net/collection/cbis-ddsm/
+    access: open
+    method: manual
+    link_check: ok
+  - id: vindr_mammo
+    title: "VinDr-Mammo (PhysioNet, credentialed access)"
+    modality: mammography
+    task: classify / detect
+    page: https://physionet.org/content/vindr-mammo/1.0.0/
+    access: credentialed
+    method: manual
+    link_check: ok
+  - id: busi
+    title: "BUSI breast ultrasound (780 images: normal, benign, malignant, with masks)"
+    modality: ultrasound
+    task: classify / segment
+    page: https://www.kaggle.com/datasets/aryashah2k/breast-ultrasound-images-dataset
+    access: kaggle
+    method: kaggle
+    kaggle: aryashah2k/breast-ultrasound-images-dataset
+    config: configs/breast_ultrasound.yaml
+    link_check: ok
+  - id: busi_paper
+    title: "BUSI paper (describes the dataset)"
+    modality: ultrasound
+    task: reference
+    page: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6906728/
+    access: open
+    method: manual
+    link_check: ok
+  - id: breast_lesions_usg
+    title: "BrEaST curated ultrasound set with annotations (TCIA)"
+    modality: ultrasound
+    task: classify / segment
+    page: https://www.cancerimagingarchive.net/collection/breast-lesions-usg/
+    access: open
+    method: manual
+    link_check: ok
+  - id: ultrasound_review
+    title: "Review paper listing further ultrasound datasets (OASBUD, NCID, etc.)"
+    modality: ultrasound
+    task: reference
+    page: https://arxiv.org/pdf/2304.06662
+    access: open
+    method: manual
+    link_check: ok
+  - id: breast_histopathology_idc
+    title: "Breast Histopathology Images (IDC patches, 277,524 patches from 279 patients)"
+    modality: histopathology
+    task: classify
+    page: https://www.kaggle.com/datasets/paultimothymooney/breast-histopathology-images
+    access: kaggle
+    method: kaggle
+    kaggle: paultimothymooney/breast-histopathology-images
+    config: configs/breast_histopathology_idc.yaml
+    link_check: ok
+  - id: breakhis
+    title: "BreakHis breast histopathology"
+    modality: histopathology
+    task: classify
+    page: https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/
+    access: registration
+    method: manual
+    link_check: ok
+  - id: bach_iciar2018
+    title: "BACH, ICIAR 2018 challenge"
+    modality: histopathology
+    task: classify / segment
+    page: https://iciar2018-challenge.grand-challenge.org/
+    access: registration
+    method: manual
+    link_check: ok
+  - id: histopathology_review
+    title: "Review paper with a table of histopathology datasets and download links"
+    modality: histopathology
+    task: reference
+    page: https://arxiv.org/pdf/2003.12255
+    access: open
+    method: manual
+    link_check: ok
+
+tuberculosis:
+  - id: tb_nlm
+    title: "NLM Montgomery (138 images) and Shenzhen (662 images) chest X-ray sets"
+    task: classify
+    page: https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/
+    access: open
+    method: manual
+    link_check: blocked
+  - id: shenzhen_annotations
+    title: "Shenzhen lung-abnormality annotations (pixel-level masks)"
+    task: segment
+    page: https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/Shenzhen-Hospital-CXR-Set/Annotations/index.html
+    access: open
+    method: manual
+    link_check: ok
+  - id: tbx11k
+    title: "TBX11K, 11,200 chest X-rays with bounding boxes (largest)"
+    task: detect / classify
+    page: https://github.com/yun-liu/Tuberculosis
+    access: request
+    method: manual
+    link_check: ok
+  - id: tb_kaggle_database
+    title: "TB Chest X-ray Database (about 700 TB and 3,500 normal, several sources combined)"
+    task: classify
+    page: https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset
+    access: kaggle
+    method: kaggle
+    kaggle: tawsifurrahman/tuberculosis-tb-chest-xray-dataset
+    config: null
+    link_check: ok
+  - id: shenzhen_kaggle
+    title: "Shenzhen chest X-rays (Kaggle copy)"
+    task: classify
+    page: https://www.kaggle.com/datasets/raddar/tuberculosis-chest-xrays-shenzhen
+    access: kaggle
+    method: kaggle
+    kaggle: raddar/tuberculosis-chest-xrays-shenzhen
+    config: null
+    link_check: ok
+  - id: montgomery_kaggle
+    title: "Montgomery chest X-rays (Kaggle copy)"
+    task: classify
+    page: https://www.kaggle.com/datasets/raddar/tuberculosis-chest-xrays-montgomery
+    access: kaggle
+    method: kaggle
+    kaggle: raddar/tuberculosis-chest-xrays-montgomery
+    config: null
+    link_check: ok
+  - id: tb_portals
+    title: "TB Portals (NIAID), CXR and CT plus clinical data"
+    task: classify
+    page: https://tbportals.niaid.nih.gov/
+    access: request
+    method: manual
+    link_check: ok
+
+# Named in the source list but with no verified direct link: MIAS, INbreast, OPTIMAM (OMI-DB),
+# CSAW, NYU Breast Cancer Screening Dataset, BCDR (breast). Search the names; INbreast, OPTIMAM,
+# NYU and CSAW need an access request.
