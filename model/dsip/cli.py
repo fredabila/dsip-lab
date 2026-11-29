@@ -111,6 +111,43 @@ def build_parser() -> argparse.ArgumentParser:
     _add_run_args(p)
     p.add_argument("--share", action="store_true", help="Create a public link (e.g. from Colab)")
     p.add_argument("--port", type=int, default=7860)
+
+    # ---- classical image processing (malaria project) ----
+    p = sub.add_parser("convert-bbbc041", help="Convert the BBBC041 malaria dataset to YOLO format + cell crops")
+    p.add_argument("--src", required=True, help="Unzipped BBBC041 folder (contains training.json, test.json, images/)")
+    p.add_argument("--out", default="data/raw/bbbc041_yolo")
+    p.add_argument("--scheme", default="simple", choices=["simple", "stages"], help="simple: rbc/parasitized/wbc")
+    p.add_argument("--val", type=float, default=0.15, help="Fraction of training images used for validation")
+    p.add_argument("--no-crops", action="store_true", help="Skip writing single-cell crops")
+    p.add_argument("--limit", type=int, help="Only convert N training images (quick test)")
+    p.add_argument("--overwrite", action="store_true")
+
+    p = sub.add_parser("segment", help="Classical cell segmentation (Otsu + watershed): count cells, save figures")
+    p.add_argument("inputs", nargs="+", help="Images or folders of whole smear images")
+    p.add_argument("--out", default="figures/segmentation")
+    p.add_argument("--signal", default="green", choices=["green", "saturation"])
+    p.add_argument("--split-depth", type=float, help="h-maxima depth as a fraction of cell radius (default 0.1; lower = split more)")
+    p.add_argument("--min-area", type=float, help="Smallest object kept, in pixels")
+    p.add_argument("--keep-border", action="store_true", help="Keep cells that touch the image edge")
+
+    p = sub.add_parser("classical", help="Train SVM / Random Forest on hand-crafted features (same splits as YOLO)")
+    p.add_argument("--config", "-c", required=True)
+    p.add_argument("--models", nargs="+", default=["svm", "rf"], choices=["svm", "rf"])
+    p.add_argument("--max-train", type=int, help="Use at most N training images (faster SVM)")
+    p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--threshold", type=float, default=0.5)
+
+    p = sub.add_parser("parasitaemia", help="Estimate %% infected cells per smear: classical vs detector vs truth")
+    p.add_argument("--data", default="data/raw/bbbc041_yolo", help="Output folder of convert-bbbc041")
+    p.add_argument("--split", default="test", choices=["test", "valid"])
+    p.add_argument("--classical", help="Run folder of `dsip classical` (classical_svm_... or classical_rf_...)")
+    p.add_argument("--detector", help="Detector run folder")
+    p.add_argument("--detector-config", help="Detector config; uses its latest run")
+    p.add_argument("--out")
+    p.add_argument("--threshold", type=float, default=0.5, help="Classical: score above which a cell is infected")
+    p.add_argument("--conf", type=float, default=0.25, help="Detector confidence threshold")
+    p.add_argument("--limit", type=int, help="Only use N images (quick test)")
+    p.add_argument("--split-depth", type=float, help="Segmentation h-maxima depth (fraction of cell radius)")
     return ap
 
 
@@ -175,6 +212,34 @@ def main(argv: list[str] | None = None) -> int:
 
         run_dir, cfg = resolve_run(args.run, args.config)
         demo(cfg, run_dir, share=args.share, port=args.port)
+    elif args.cmd == "convert-bbbc041":
+        from dsip.bbbc041 import convert
+
+        convert(args.src, args.out, scheme=args.scheme, val=args.val, crops=not args.no_crops, limit=args.limit, overwrite=args.overwrite)
+    elif args.cmd == "segment":
+        from dsip.segment import segment_files
+
+        kw = {k: v for k, v in {"split_depth": args.split_depth, "min_area": args.min_area}.items() if v is not None}
+        segment_files(args.inputs, args.out, signal=args.signal, clear_border=not args.keep_border, **kw)
+    elif args.cmd == "classical":
+        from dsip.classical import train_classical
+
+        train_classical(load_config(args.config), tuple(args.models), workers=args.workers, max_train=args.max_train, threshold=args.threshold)
+    elif args.cmd == "parasitaemia":
+        from dsip.parasitaemia import run
+
+        run(
+            args.data,
+            split=args.split,
+            classical=args.classical,
+            detector=args.detector,
+            detector_config=args.detector_config,
+            out=args.out,
+            threshold=args.threshold,
+            conf=args.conf,
+            limit=args.limit,
+            segment_kwargs={"split_depth": args.split_depth} if args.split_depth else None,
+        )
     return 0
 
 

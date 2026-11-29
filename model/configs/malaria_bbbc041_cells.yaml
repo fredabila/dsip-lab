@@ -1,0 +1,35 @@
+# Malaria: classify single red blood cells as parasitized vs uninfected, using cell crops
+# cut out of the BBBC041 smears (P. vivax). Same domain as the whole smears used by
+# `dsip parasitaemia`, so the classifier you train here can be plugged straight into it.
+#
+# 1. Download BBBC041 (malaria.zip, 2.3 GB): https://bbbc.broadinstitute.org/BBBC041
+#    Licence: CC BY-NC-SA 3.0, cite "BBBC041v1, Ljosa et al., Nature Methods 2012".
+# 2. dsip convert-bbbc041 --src data/raw/malaria --out data/raw/bbbc041_yolo
+#    (writes crops/<smear id>/{parasitized,uninfected}/*.png from the TRAINING smears only)
+# 3. dsip prepare -c configs/malaria_bbbc041_cells.yaml
+# 4. dsip classical -c configs/malaria_bbbc041_cells.yaml   and/or   dsip train -c ...
+
+name: malaria_bbbc041_cells
+task: classify
+
+data:
+  source: data/raw/bbbc041_yolo/crops
+  group_level: 1         # keep all cells of one smear in the same split (no leakage)
+  split: {val: 0.15, test: 0.15}
+  balance: undersample   # ~95% of cells are uninfected; balance the TRAINING split only
+  max_per_class: null
+
+positive_class: parasitized
+
+preprocess:
+  - resize: {size: 128}
+
+model: yolo11n-cls.pt
+
+train:
+  epochs: 30
+  imgsz: 128
+  batch: 64
+  patience: 8
+  fliplr: 0.5
+  flipud: 0.5

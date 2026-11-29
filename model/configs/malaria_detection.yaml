@@ -10,7 +10,7 @@ name: malaria_detection
 task: detect
 
 data:
-  source: data/raw/malaria_yolo
+  source: data/raw/bbbc041_yolo   # made by: dsip convert-bbbc041 --src <BBBC041 folder>
   # classes: [parasite, wbc]   # only needed if there is no data.yaml with `names`
   split: {val: 0.15, test: 0.15}   # used only if the dataset is not already split
 

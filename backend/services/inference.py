@@ -5,6 +5,9 @@ from pathlib import Path
 import asyncio
 
 from PIL import Image
+
+# Refuse "decompression bomb" images (tiny file, enormous pixel count).
+Image.MAX_IMAGE_PIXELS = 40_000_000
 from ultralytics import YOLO
 
 from schemas.detection import BoundingBox, Detection, DetectionResponse

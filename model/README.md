@@ -2,6 +2,8 @@
 
 *Part of [DSIP Lab](../README.md). This is the full guide for students.*
 
+> 🦟 **Doing the malaria project?** Follow [MALARIA_PROJECT.md](MALARIA_PROJECT.md): it covers the classical pipeline (segmentation, features, SVM) and the comparison with YOLO.
+
 This folder lets your group **train, test and demo an image model** using topics such as breast cancer detection or malaria parasite detection, **without writing any training code**.
 
 You describe your project in one small settings file (a YAML *config*). Then you run a few commands:
@@ -458,6 +460,7 @@ Other ideas:
 ## 9. Working as a group
 
 - **One person sets up**, pushes the config to the group repo, and everyone else pulls it.
+- **Everyone runs `pre-commit install` once** (see [SAFETY.md](../SAFETY.md)), so secrets, big files and notebook outputs get blocked automatically.
 - **Don't commit datasets, runs or weights.** They are large and already ignored by git. Share trained runs as a zip (Google Drive, etc.) instead.
 - **Give every experiment its own config file and `name`,** so results never overwrite each other and you can always see exactly what produced a number.
 - A good split of work:
@@ -527,6 +530,12 @@ dsip predict  -c configs/X.yaml path/to/images_or_folder [--threshold 0.3]
 dsip compare  [--out comparison.csv]            # metrics of all runs side by side
 dsip export   -c configs/X.yaml --format onnx   # or tflite, torchscript, ...
 dsip demo     -c configs/X.yaml [--share]       # --share gives a public link (useful on Colab)
+
+# malaria project: classical image processing (see MALARIA_PROJECT.md)
+dsip convert-bbbc041 --src data/raw/malaria     # BBBC041 -> YOLO dataset + cell crops + ground truth
+dsip segment  path/to/smear.png                 # Otsu + watershed cell count, step-by-step figure
+dsip classical -c configs/X.yaml [--models svm rf]  # features + SVM / Random Forest, same splits as YOLO
+dsip parasitaemia --classical runs/... --detector-config configs/malaria_detection.yaml
 ```
 
 Add `--run runs/<name>/<date-time>` to `evaluate`, `predict`, `export` or `demo` to use a specific run instead of the latest one.
