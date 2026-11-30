@@ -31,6 +31,13 @@ model/data/
 model/dataset/
 data/
 datasets/
+# model/datasets/ is the dataset CATALOGUE: allow its code and text, still no images
+!model/datasets/
+model/datasets/*
+!model/datasets/*.md
+!model/datasets/*.py
+!model/datasets/*.yaml
+!model/datasets/*.yml
 *.zip
 *.tar
 *.tar.gz
