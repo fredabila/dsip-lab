@@ -1,8 +1,8 @@
 """Convert the BBBC041 malaria dataset (Broad Bioimage Benchmark Collection) into
 formats the rest of the toolkit understands.
 
-BBBC041: 1,364 Giemsa-stained thin blood smear images (P. vivax), ~80,000 cells, each
-with a bounding box and a class. Download: https://bbbc.broadinstitute.org/BBBC041
+BBBC041: 1,328 Giemsa-stained thin blood smear images in the download (the website says
+1,364), P. vivax, ~86,000 cells, each with a bounding box and a class. Download: https://bbbc.broadinstitute.org/BBBC041
 (malaria.zip). Licence: CC BY-NC-SA 3.0, so cite it and don't use it commercially.
 
 The download contains ``training.json``, ``test.json`` and an ``images/`` folder. Each JSON
@@ -31,10 +31,11 @@ picture has no boxes, so the detector would learn that it contains no cells.
 Crops never come from the valid or test smears, so ``dsip parasitaemia`` can measure the
 cell classifiers on smears they have never seen, in two settings:
 
-* ``--split valid``: held-out smears from the same source as the training smears
-* ``--split test``: the official BBBC041 test smears, which come from a different
-  microscope (1944x1383 JPEG vs 1600x1200 PNG) and have more early "ring" stage parasites,
-  so they also measure how well a method copes with a new lab (domain shift).
+* ``--split valid``: a random part of the official training smears. The YOLO detector uses
+  these to choose its best weights, so its scores on them are slightly optimistic.
+* ``--split test``: the official BBBC041 test smears. They differ from the training smears
+  (1944x1383 JPEG vs 1600x1200 PNG, mostly "ring" instead of trophozoite parasites), so they
+  may also show how a method copes with different-looking smears (domain shift).
 """
 
 from __future__ import annotations

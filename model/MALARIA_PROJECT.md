@@ -22,7 +22,7 @@ Both are scored against the same expert annotations, on smears neither has seen.
 
 | Dataset | What it has | Used for | Licence |
 |---|---|---|---|
-| **BBBC041** (Broad Institute) | 1,364 whole smear images (P. vivax), ~80,000 cells with boxes and classes | Detection, segmentation, parasitaemia, cell crops | CC BY-NC-SA 3.0 |
+| **BBBC041** (Broad Institute) | 1,328 whole smear images in the download (1,208 training, 120 test; the website says 1,364), P. vivax, ~86,000 labelled cells | Detection, segmentation, parasitaemia, cell crops | CC BY-NC-SA 3.0 |
 | **NIH malaria cell images** | 27,558 single-cell crops (P. falciparum), parasitized / uninfected | Cell classifier (extra experiment) | Check the download page |
 
 - BBBC041: <https://bbbc.broadinstitute.org/BBBC041>. Download `malaria.zip` (2.3 GB) and unzip it into `model/data/raw/malaria/`. The folder should contain `training.json`, `test.json` and `images/`.
@@ -50,7 +50,7 @@ This writes two separate folders.
 
 `data/raw/bbbc041_cells/` holds the **single cells** ("crops": one cell cut out of a smear), for the cell classifiers:
 
-- `<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out and cropped tightly, just like the cells the segmentation cuts out. These come from the **train smears only**, so the `valid` and `test` smears stay unseen.
+- `<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out and cropped tightly, just like the cells the segmentation cuts out. These come from the **train smears only**, so the cell classifiers never train on cells from the `valid` and `test` smears.
 
 Keep the two folders separate. If the single cells end up inside the smear folder, the detector learns from them as "smears with no cells".
 
@@ -74,7 +74,7 @@ This saves `figures/segmentation/<image>_segmentation.png`, a 7-panel figure rea
 6. watershed
 7. result
 
-Cells touching the image edge are dropped. The BBBC041 experts didn't label them either.
+Cells touching the image edge are dropped, because they can't be measured fully.
 
 Tune it if needed:
 
@@ -159,10 +159,10 @@ You can run it with just `--classical` (no GPU needed) or just `--detector-confi
 
 | `--split` | Smears | What it measures |
 |---|---|---|
-| `valid` | Held-out smears from the same lab and microscope as training | How well each method works "at home" |
-| `test` | The official BBBC041 test smears, from a **different microscope** (1944×1383 JPEG vs 1600×1200 PNG), with more early-stage "ring" parasites (training is mostly trophozoites) | How well each method copes with a new lab (**domain shift**) |
+| `valid` | A random 15% of the official training smears | How well each method works on smears similar to training. Slightly optimistic for the detector, which uses these smears to choose its best weights, and for anything you tuned on them |
+| `test` | The official BBBC041 test smears. They differ from training: 1944×1383 JPEG instead of 1600×1200 PNG, and mostly early "ring" parasites (56% of infected cells) where training is mostly trophozoites (69%) | How well each method copes with smears that look different (a possible **domain shift**). Use it once, at the end |
 
-The gap between the two rows is one of the most interesting results you can show.
+If there is a gap between the two rows, discuss what could explain it.
 
 ---
 
@@ -176,21 +176,21 @@ The gap between the two rows is one of the most interesting results you can show
 6. **Cross-dataset test (advanced):** train the classifier on the NIH cells (`configs/malaria_cells.yaml`, P. falciparum) and test on BBBC041 smears (P. vivax), to see how well it generalises to another lab and species.
 7. **Cost:** seconds per image for each method, CPU vs GPU.
 
-## What we found when testing on real BBBC041 smears
+## What a first try on real smears suggested
 
-Before handing this over, we ran every step on a small sample of the real data: 4 training and 4 test smears. That's too few for real results, but enough to see how the methods behave:
+We ran the classical steps on 8 real smears (4 training, 4 test) to check that the code works. **These are not results: don't quote them in the report.** They are things to test on the full dataset:
 
-- **Segmentation works well on typical smears** (cell localisation F1 about 0.8–0.95), after adding top-hat illumination correction (the corners of many images are darker) and h-maxima seeds (stops single lumpy cells being split in two).
-- **Very dense, heavily infected smears are hard for the classical pipeline** (F1 about 0.35): cells touch in long chains and debris is everywhere. A learned detector should do much better here. Show this in the report.
-- **Domain shift is real.** A classifier trained on training-lab cells gave infected test-lab cells much lower scores (mean 0.26 vs 0.89 at home). The ranking survives, but the 0.5 threshold doesn't. Ideas to discuss or try: colour/stain normalisation (`reinhard_normalize`), and features that don't depend on absolute colour.
-- **The Random Forest transferred better than the SVM** from training crops to segmented cells. Try both with `--classical`.
-- **The annotations have gaps:** a few complete, clearly visible cells (even infected ones) have no box. Some "false positives" are really missing labels.
+- **Segmentation:** cell localisation F1 was 0.81–0.95 on six smears and about 0.36 on two very dense, heavily infected ones. The default `--split-depth` was chosen on these same smears, including the test ones, so the numbers are optimistic. Does the gap between typical and dense smears hold on all smears, and does YOLO cope better?
+- **Parasitaemia was poor:** with only 3 training smears, the one held-out smear came out as 15 infected cells against 1 true, and two of the four test smears as 0 against 2 and 8.
+- **SVM or Random Forest?** On five sets of computer-drawn smears, the SVM overestimated parasitaemia by 4–16 points and the Random Forest by 0–7. Real smears may differ, so report both.
+- **Labels:** in the one smear we looked at closely, cells cut by the image edge and a few that looked complete had no box. Check more smears before drawing a conclusion.
 
 ## Known limitations (put these in the report)
 
 - **White blood cells:** the classical pipeline counts every segmented cell, including the rare white blood cells, and its classifier only knows parasitized vs uninfected. The YOLO detector has a separate `wbc` class.
-- **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Both are now masked and cropped tightly the same way, but segmentation outlines aren't perfect, and that costs some accuracy, more for the SVM than the Random Forest.
+- **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Both are masked and cropped tightly, but the outlines are found in different ways (a box around a touching pair can include part of the neighbour), so the pictures aren't identical.
 - **Domain shift:** BBBC041 comes from specific microscopes and labs. Results won't directly carry over to smears from a Ghanaian clinic.
+- **Patients:** BBBC041 doesn't list patient IDs in its annotation files, and its images come from three sources. Smears from one patient may be in both train and valid, which would make `valid` scores optimistic.
 - **Annotations:** cells marked "difficult" are dropped from both training and the ground truth.
 
 ## Who does what (suggested)
