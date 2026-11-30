@@ -41,11 +41,20 @@ Run everything from the `model/` folder. Steps 2–3 belong to the OpenCV member
 dsip convert-bbbc041 --src data/raw/malaria --out data/raw/bbbc041_yolo
 ```
 
-This writes:
+This writes two separate folders.
+
+`data/raw/bbbc041_yolo/` holds the **whole smears**, for the detector:
 
 - `train/`, `valid/` and `test/` folders in YOLO format, plus `data.yaml`, with classes `rbc`, `wbc` and `parasitized`. The four parasite life stages (ring, trophozoite, schizont, gametocyte) are merged into `parasitized`; use `--scheme stages` to keep them separate.
 - `ground_truth.csv`: for every smear, the true cell counts and parasitaemia.
-- `crops/<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out and cropped tightly, just like the cells the segmentation cuts out. These come from the **train smears only**, so the `valid` and `test` smears stay unseen.
+
+`data/raw/bbbc041_cells/` holds the **single cells** ("crops": one cell cut out of a smear), for the cell classifiers:
+
+- `<smear>/<parasitized|uninfected>/*.png`: one image per red blood cell, background blacked out and cropped tightly, just like the cells the segmentation cuts out. These come from the **train smears only**, so the `valid` and `test` smears stay unseen.
+
+Keep the two folders separate. If the single cells end up inside the smear folder, the detector learns from them as "smears with no cells".
+
+> **Converted BBBC041 before this fix?** Your smear folder has a `crops/` folder inside it, so any detector prepared from it was trained on wrong data. Rerun `convert-bbbc041` with `--overwrite`, then `dsip prepare` with `--overwrite` for both BBBC041 configs, and train again.
 
 Quick test first: add `--limit 20 --overwrite`.
 

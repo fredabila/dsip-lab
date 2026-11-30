@@ -9,6 +9,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 import yaml
 
 from dsip.config import from_dict
@@ -168,11 +169,62 @@ def test_convert_bbbc041(tmp_path):
 
     # crops only from train smears, never from valid/test smears (no leakage into
     # `dsip parasitaemia --split valid|test`)
-    crop_ids = {p.name for p in (out / "crops").iterdir()}
+    cells = tmp_path / "bbbc041_cells"  # default: next to the detector folder, never inside it
+    crop_ids = {p.name for p in cells.iterdir()}
     train_ids = {p.stem for p in (out / "train" / "images").iterdir()}
     assert crop_ids and crop_ids <= train_ids
-    crop = cv2.imread(str(next((out / "crops").rglob("*.png"))))
+    crop = cv2.imread(str(next(cells.rglob("*.png"))))
     assert crop[0, 0].sum() == 0  # background blacked out, like the NIH cell images
+
+
+def test_convert_refuses_overlapping_folders_before_deleting(tmp_path):
+    """--overwrite deletes its output folders, so a bad path must be refused first."""
+    from dsip.bbbc041 import convert
+
+    src, out = tmp_path / "malaria", tmp_path / "yolo"
+    _fake_bbbc041(src, n_train=2, n_test=1)
+    convert(src, out)
+    before = sorted(p for p in tmp_path.rglob("*") if p.is_file())
+    for bad in ({"cells_out": out / "cells"}, {"cells_out": out}, {"cells_out": src}, {"cells_out": tmp_path}):
+        with pytest.raises(ValueError, match="overlap"):
+            convert(src, out, overwrite=True, **bad)
+    with pytest.raises(ValueError, match="overlap"):
+        convert(src, tmp_path, cells_out=tmp_path.parent / "elsewhere", overwrite=True)
+    assert sorted(p for p in tmp_path.rglob("*") if p.is_file()) == before
+
+
+def test_detector_data_keeps_official_split_and_excludes_single_cells(tmp_path, monkeypatch):
+    """`dsip prepare` must use exactly the converted smears, in their official splits. The
+    single-cell crops must not be picked up as extra (unlabelled) smears."""
+    monkeypatch.chdir(tmp_path)
+    from dsip.bbbc041 import convert
+    from dsip.config import load_config
+    from dsip.prepare import prepare
+
+    _fake_bbbc041(tmp_path / "malaria")
+    out = tmp_path / "yolo"
+    convert(tmp_path / "malaria", out)
+    cfg = load_config(Path(__file__).parent.parent / "configs" / "malaria_detection.yaml", source=str(out))
+    prepare(cfg, workers=2)
+
+    for converted, prepared in (("train", "train"), ("valid", "val"), ("test", "test")):
+        want = sorted(p.read_text() for p in (out / converted / "labels").glob("*.txt"))
+        got = sorted(p.read_text() for p in (cfg.output / "labels" / prepared).glob("*.txt"))
+        assert len(got) == len(want), f"{prepared}: {len(got)} images, expected {len(want)}"
+        assert got == want, f"{prepared}: not the same smears as the official split"
+
+
+def test_prepare_refuses_partly_split_detection_data(tmp_path, monkeypatch):
+    """Images outside train/valid/test must raise, not silently reshuffle everything."""
+    monkeypatch.chdir(tmp_path)
+    from dsip.prepare import prepare
+
+    for i, sub in enumerate(("train/images", "valid/images", "test/images", "extra")):
+        save_image(tmp_path / "raw" / sub / f"s{i}.png", _smear(i)[0])
+    cfg = from_dict({"name": "mixed", "task": "detect", "data": {"source": "raw", "classes": ["rbc"]}})
+    with pytest.raises(ValueError, match="extra"):
+        prepare(cfg, workers=2)
+    assert not cfg.output.exists()
 
 
 # ------------------------------------------------ classical classifier + parasitaemia
@@ -188,7 +240,7 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
         {
             "name": "toy_cells",
             "task": "classify",
-            "data": {"source": "data/raw/bbbc041_yolo/crops", "group_level": 1, "split": {"val": 0.2, "test": 0.2}, "balance": "undersample"},
+            "data": {"source": "data/raw/bbbc041_cells", "group_level": 1, "split": {"val": 0.2, "test": 0.2}, "balance": "undersample"},
             "positive_class": "parasitized",
             "preprocess": [{"resize": {"size": 64}}],
         }

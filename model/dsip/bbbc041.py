@@ -22,8 +22,11 @@ file is a list of entries like::
     <out>/train|valid|test/labels/*.txt     (use with configs/malaria_detection.yaml)
     <out>/data.yaml
     <out>/ground_truth.csv                  per-image cell counts and true parasitaemia
-    <out>/crops/<image_id>/<class>/*.png    single-cell crops from the TRAIN smears only
+    <cells_out>/<image_id>/<class>/*.png    single-cell crops from the TRAIN smears only
                                             (use with configs/malaria_bbbc041_cells.yaml)
+
+<cells_out> must be outside <out>: everything under <out> is detector data, and a single-cell
+picture has no boxes, so the detector would learn that it contains no cells.
 
 Crops never come from the valid or test smears, so ``dsip parasitaemia`` can measure the
 cell classifiers on smears they have never seen, in two settings:
@@ -191,18 +194,32 @@ def mask_cell_crop(crop: np.ndarray) -> np.ndarray:
     return out[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
 
 
+def _refuse_overlap(paths: list[Path]) -> None:
+    """Raise if any of these folders is the same as, or inside, another one."""
+    resolved = [p.resolve() for p in paths]
+    for i, a in enumerate(resolved):
+        for b in resolved[i + 1 :]:
+            if a == b or a in b.parents or b in a.parents:
+                raise ValueError(f"{a} and {b} overlap: the source, detector and cell folders must be separate")
+
+
 def convert(
     src: str | Path,
     out: str | Path,
     scheme: str = "simple",
     val: float = 0.15,
     seed: int = 42,
-    crops: bool = True,
+    cells: bool = True,
+    cells_out: str | Path | None = None,
     limit: int | None = None,
     overwrite: bool = False,
 ) -> dict:
-    """Convert a BBBC041 download into a YOLO detection dataset (+ cell crops)."""
+    """Convert a BBBC041 download into a YOLO detection dataset (+ single-cell crops).
+
+    cells_out  folder for the single-cell crops; default: bbbc041_cells next to ``out``
+    """
     src, out = Path(src), Path(out)
+    cells_out = Path(cells_out) if cells_out else out.parent / "bbbc041_cells"
     if scheme not in SCHEMES:
         raise ValueError(f"scheme must be one of {sorted(SCHEMES)}")
     train_json, test_json = src / "training.json", src / "test.json"
@@ -212,10 +229,16 @@ def convert(
                 f"{p} not found. Point --src at the unzipped BBBC041 folder that contains "
                 "training.json, test.json and images/."
             )
-    if out.exists() and any(out.iterdir()):
-        if not overwrite:
-            raise FileExistsError(f"{out} already exists. Use --overwrite to rebuild it.")
-        shutil.rmtree(out)
+    targets = [out, cells_out] if cells else [out]
+    # check every path before deleting anything: --overwrite must never remove the download
+    _refuse_overlap([src, *targets])
+    existing = [t for t in targets if t.exists() and any(t.iterdir())]
+    if existing and not overwrite:
+        raise FileExistsError(f"{', '.join(map(str, existing))} already exists. Use --overwrite to rebuild it.")
+    for t in existing:
+        shutil.rmtree(t)
+    if not cells and cells_out.exists() and any(cells_out.iterdir()):
+        print(f"WARNING: {cells_out} was not rebuilt and may not match the new train/valid split")
 
     mapping = SCHEMES[scheme]
     names = list(dict.fromkeys(v for v in mapping.values() if v is not None))
@@ -241,8 +264,8 @@ def convert(
             lines = _yolo_lines(a, mapping, names)
             (out / split / "labels" / f"{a.stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
             gt_rows.append({"split": split, **ground_truth_counts(a)})
-            if crops and split == "train":
-                n_crops.update(_write_crops(a, out / "crops"))
+            if cells and split == "train":
+                n_crops.update(_write_crops(a, cells_out))
 
     (out / "data.yaml").write_text(
         yaml.safe_dump({"names": {i: n for i, n in enumerate(names)}}, sort_keys=False), encoding="utf-8"
@@ -261,8 +284,8 @@ def convert(
     (out / "convert_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"Images per split: {summary['images']}")
     print(f"YOLO classes: {names}")
-    if crops:
-        print(f"Cell crops (train smears only): {dict(n_crops)}")
+    if cells:
+        print(f"Cell crops (train smears only): {dict(n_crops)} -> {cells_out}")
     if missing:
         print(f"WARNING: {missing} annotated images were not found on disk")
     print(f"Saved to {out}")

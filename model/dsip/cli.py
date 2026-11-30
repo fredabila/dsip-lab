@@ -118,7 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default="data/raw/bbbc041_yolo")
     p.add_argument("--scheme", default="simple", choices=["simple", "stages"], help="simple: rbc/parasitized/wbc")
     p.add_argument("--val", type=float, default=0.15, help="Fraction of training images used for validation")
-    p.add_argument("--no-crops", action="store_true", help="Skip writing single-cell crops")
+    p.add_argument("--cells-out", help="Folder for the single-cell crops (default: bbbc041_cells next to --out)")
+    p.add_argument("--no-cells", action="store_true", help="Skip writing single-cell crops")
     p.add_argument("--limit", type=int, help="Only convert N training images (quick test)")
     p.add_argument("--overwrite", action="store_true")
 
@@ -215,7 +216,16 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "convert-bbbc041":
         from dsip.bbbc041 import convert
 
-        convert(args.src, args.out, scheme=args.scheme, val=args.val, crops=not args.no_crops, limit=args.limit, overwrite=args.overwrite)
+        convert(
+            args.src,
+            args.out,
+            scheme=args.scheme,
+            val=args.val,
+            cells=not args.no_cells,
+            cells_out=args.cells_out,
+            limit=args.limit,
+            overwrite=args.overwrite,
+        )
     elif args.cmd == "segment":
         from dsip.segment import segment_files
 
