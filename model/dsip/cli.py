@@ -149,6 +149,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--conf", type=float, default=0.25, help="Detector confidence threshold")
     p.add_argument("--limit", type=int, help="Only use N images (quick test)")
     p.add_argument("--split-depth", type=float, help="Segmentation h-maxima depth (fraction of cell radius)")
+
+    p = sub.add_parser("smear-demo", help="Web demo on whole smears: outlined cells, parasitaemia, every step")
+    p.add_argument("--classical", required=True, help="Run folder of `dsip classical`")
+    p.add_argument("--detector", help="Detector run folder (optional)")
+    p.add_argument("--detector-config", help="Detector config; uses its latest run (optional)")
+    p.add_argument("--samples", help="Folder of example smears (with a ground_truth.csv to show the expert counts)")
+    p.add_argument("--note", default="", help="Line shown under the result, e.g. how the model was trained")
+    p.add_argument("--share", action="store_true", help="Create a public link")
+    p.add_argument("--port", type=int, default=7860)
     return ap
 
 
@@ -235,6 +244,18 @@ def main(argv: list[str] | None = None) -> int:
         from dsip.classical import train_classical
 
         train_classical(load_config(args.config), tuple(args.models), workers=args.workers, max_train=args.max_train, threshold=args.threshold)
+    elif args.cmd == "smear-demo":
+        from dsip.smear_demo import smear_demo
+
+        smear_demo(
+            args.classical,
+            detector=args.detector,
+            detector_config=args.detector_config,
+            samples=args.samples,
+            note=args.note,
+            share=args.share,
+            port=args.port,
+        )
     elif args.cmd == "parasitaemia":
         from dsip.parasitaemia import run
 

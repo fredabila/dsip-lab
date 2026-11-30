@@ -538,6 +538,7 @@ dsip convert-bbbc041 --src data/raw/malaria     # BBBC041 -> YOLO dataset + cell
 dsip segment  path/to/smear.png                 # Otsu + watershed cell count, step-by-step figure
 dsip classical -c configs/X.yaml [--models svm rf]  # features + SVM / Random Forest, same splits as YOLO
 dsip parasitaemia --classical runs/... --detector-config configs/malaria_detection.yaml
+dsip smear-demo --classical runs/... --samples path/to/smears   # web demo on whole smears
 ```
 
 Add `--run runs/<name>/<date-time>` to `evaluate`, `predict`, `export` or `demo` to use a specific run instead of the latest one.
