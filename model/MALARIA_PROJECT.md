@@ -99,6 +99,7 @@ dsip classical -c configs/malaria_bbbc041_cells.yaml
 
 - `prepare` splits the crops **by smear** (no cell from one smear can be in both train and test) and balances the training split. About 95% of cells are uninfected.
 - `classical` computes 33 features per cell (see [dsip/features.py](dsip/features.py)), chooses the SVM / Random Forest settings on the validation split, and evaluates on the test split.
+- It also chooses the **score cut-off** on the validation split, which keeps the real mix of cells. Training is half infected, but only about 3% of real cells are, so at 0.5 most alarms would be false. `parasitaemia` and the demo use the saved cut-off; `--threshold` overrides it.
 - The results go in `runs/malaria_bbbc041_cells/classical_svm_<time>/` and `classical_rf_<time>/`. You get the same metrics and plots as YOLO (sensitivity, specificity, ROC, confusion matrix), plus `feature_importance.png` and `feature_distributions.png` for the Random Forest.
 
 The features:

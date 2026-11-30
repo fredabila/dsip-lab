@@ -246,7 +246,7 @@ def build(clf, det=None, samples: list[tuple[Path, dict | None]] | None = None, 
             with gr.Column(scale=2, min_width=340):
                 answer = gr.HTML()
                 threshold = gr.Slider(
-                    0.05, 0.95, value=0.5, step=0.05, label="Score needed to call a cell infected",
+                    0.01, 0.99, value=round(getattr(clf, "threshold", 0.5), 2), step=0.01, label="Score needed to call a cell infected",
                     info="Lower finds more infected cells but raises more false alarms",
                 )  # fmt: skip
                 if samples:

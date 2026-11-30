@@ -132,7 +132,7 @@ def run(
     detector: str | Path | None = None,
     detector_config: str | Path | None = None,
     out: str | Path | None = None,
-    threshold: float = 0.5,
+    threshold: float | None = None,
     conf: float = 0.25,
     limit: int | None = None,
     overlays: int = 5,
@@ -154,6 +154,8 @@ def run(
         from dsip.classical import ClassicalModel
 
         clf = ClassicalModel(classical)
+        if threshold is None:
+            threshold = clf.threshold
         methods.append("classical")
     det, det_run = None, None
     if detector or detector_config:

@@ -269,7 +269,7 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
 
     prepare(cfg, workers=2)
 
-    from dsip.classical import train_classical
+    from dsip.classical import ClassicalModel, train_classical
 
     run_dirs = train_classical(cfg, workers=2)
     assert {p.name.split("_")[1] for p in run_dirs} == {"svm", "rf"}
@@ -278,6 +278,8 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
         assert m["method"].startswith("classical_")
         assert m["roc_auc"] > 0.9, m["roc_auc"]
         assert "sensitivity" in m["at_threshold"]
+        assert m["threshold_source"] == "best F1 on val" and m["n_train"] > 0
+        assert ClassicalModel(rd).threshold == m["at_threshold"]["threshold"]
     assert (run_dirs[1] / "eval_test" / "feature_importance.png").exists()
 
     # dsip compare picks up the classical runs
@@ -298,6 +300,20 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
         assert s["cell_localisation_IoU50"]["f1"] > 0.8, (kind, s)
         assert (out / "parasitaemia_scatter.png").exists()
         assert len(list(out.glob("*_classical.png"))) == 5
+
+
+def test_best_threshold_fits_the_real_mix_of_cells():
+    from dsip.classical import best_threshold
+
+    rng = np.random.default_rng(0)
+    y = np.r_[np.ones(30, bool), np.zeros(970, bool)]  # 3% infected
+    scores = np.r_[rng.normal(0.8, 0.1, 30), rng.normal(0.25, 0.15, 970)].clip(0, 1)
+    t = best_threshold(y, scores)
+    called = scores >= t
+    assert t > 0.5 and called.sum() < (scores >= 0.5).sum()
+    assert abs(int(called.sum()) - 30) < abs(int((scores >= 0.5).sum()) - 30)  # count is closer to the truth
+    assert best_threshold(np.zeros(5, bool), np.ones(5)) == 0.5
+    assert best_threshold(np.array([], bool), np.array([])) == 0.5
 
 
 def test_match_count():
