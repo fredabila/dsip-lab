@@ -268,14 +268,16 @@ def test_classical_classifier_and_parasitaemia(tmp_path, monkeypatch):
 
     from dsip.parasitaemia import run
 
-    # the Random Forest transfers best from box crops to segmented cells (see MALARIA_PROJECT.md)
-    rf = next(p for p in run_dirs if p.name.startswith("classical_rf_"))
-    summary = run("data/raw/bbbc041_yolo", classical=rf, out="runs/par")
-    s = summary["classical"]
-    assert s["parasitaemia_MAE_points"] < 10, s
-    assert s["cell_localisation_IoU50"]["f1"] > 0.8, s
-    assert (Path("runs/par") / "parasitaemia_scatter.png").exists()
-    assert len(list(Path("runs/par").glob("*_classical.png"))) == 5
+    # Limits from five synthetic datasets: the SVM was 4-16 points off, the RF 0-7. Calling no
+    # cell infected would be about 35 points off, so both limits still mean something.
+    for kind, limit in (("svm", 20), ("rf", 10)):
+        rd = next(p for p in run_dirs if p.name.startswith(f"classical_{kind}_"))
+        out = Path("runs/par") / kind
+        s = run("data/raw/bbbc041_yolo", classical=rd, out=out)["classical"]
+        assert s["parasitaemia_MAE_points"] < limit, (kind, s)
+        assert s["cell_localisation_IoU50"]["f1"] > 0.8, (kind, s)
+        assert (out / "parasitaemia_scatter.png").exists()
+        assert len(list(out.glob("*_classical.png"))) == 5
 
 
 def test_match_count():
