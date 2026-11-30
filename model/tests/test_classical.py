@@ -115,6 +115,26 @@ def test_segmentation_counts_cells_and_splits_touching_ones():
     assert np.mean(errors) <= 1.0, errors
 
 
+def test_h_maxima_gives_one_seed_per_dome():
+    """A single round or oval cell has one seed, whatever its size, even when several
+    unconnected pixels share the highest distance. Two touching cells have two."""
+    from dsip.segment import h_maxima
+
+    def seeds(mask, h):
+        dist = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+        return cv2.connectedComponents(h_maxima(dist, h * float(dist.max())).astype(np.uint8), connectivity=8)[0] - 1
+
+    for a in range(15, 70, 2):
+        for b in (a, a + 1, int(a * 1.15)):
+            m = np.zeros((200, 200), np.uint8)
+            cv2.ellipse(m, (100, 100), (a, b), 20, 0, 360, 255, -1)
+            assert seeds(m, 0.1) == 1, (a, b)
+    two = np.zeros((200, 300), np.uint8)
+    cv2.circle(two, (100, 100), 45, 255, -1)
+    cv2.circle(two, (178, 100), 45, 255, -1)
+    assert seeds(two, 0.1) == 2
+
+
 def test_segmentation_steps_and_figure(tmp_path):
     from dsip.segment import save_figure
 
