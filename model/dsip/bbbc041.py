@@ -1,8 +1,8 @@
 """Convert the BBBC041 malaria dataset (Broad Bioimage Benchmark Collection) into
 formats the rest of the toolkit understands.
 
-BBBC041: 1,364 Giemsa-stained thin blood smear images (P. vivax), ~80,000 cells, each
-with a bounding box and a class. Download: https://bbbc.broadinstitute.org/BBBC041
+BBBC041: 1,328 Giemsa-stained thin blood smear images in the download (the website says
+1,364), P. vivax, ~86,000 cells, each with a bounding box and a class. Download: https://bbbc.broadinstitute.org/BBBC041
 (malaria.zip). Licence: CC BY-NC-SA 3.0, so cite it and don't use it commercially.
 
 The download contains ``training.json``, ``test.json`` and an ``images/`` folder. Each JSON
@@ -22,16 +22,20 @@ file is a list of entries like::
     <out>/train|valid|test/labels/*.txt     (use with configs/malaria_detection.yaml)
     <out>/data.yaml
     <out>/ground_truth.csv                  per-image cell counts and true parasitaemia
-    <out>/crops/<image_id>/<class>/*.png    single-cell crops from the TRAIN smears only
+    <cells_out>/<image_id>/<class>/*.png    single-cell crops from the TRAIN smears only
                                             (use with configs/malaria_bbbc041_cells.yaml)
+
+<cells_out> must be outside <out>: everything under <out> is detector data, and a single-cell
+picture has no boxes, so the detector would learn that it contains no cells.
 
 Crops never come from the valid or test smears, so ``dsip parasitaemia`` can measure the
 cell classifiers on smears they have never seen, in two settings:
 
-* ``--split valid``: held-out smears from the same source as the training smears
-* ``--split test``: the official BBBC041 test smears, which come from a different
-  microscope (1944x1383 JPEG vs 1600x1200 PNG) and have more early "ring" stage parasites,
-  so they also measure how well a method copes with a new lab (domain shift).
+* ``--split valid``: a random part of the official training smears. The YOLO detector uses
+  these to choose its best weights, so its scores on them are slightly optimistic.
+* ``--split test``: the official BBBC041 test smears. They differ from the training smears
+  (1944x1383 JPEG vs 1600x1200 PNG, mostly "ring" instead of trophozoite parasites), so they
+  may also show how a method copes with different-looking smears (domain shift).
 """
 
 from __future__ import annotations
@@ -191,18 +195,32 @@ def mask_cell_crop(crop: np.ndarray) -> np.ndarray:
     return out[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
 
 
+def _refuse_overlap(paths: list[Path]) -> None:
+    """Raise if any of these folders is the same as, or inside, another one."""
+    resolved = [p.resolve() for p in paths]
+    for i, a in enumerate(resolved):
+        for b in resolved[i + 1 :]:
+            if a == b or a in b.parents or b in a.parents:
+                raise ValueError(f"{a} and {b} overlap: the source, detector and cell folders must be separate")
+
+
 def convert(
     src: str | Path,
     out: str | Path,
     scheme: str = "simple",
     val: float = 0.15,
     seed: int = 42,
-    crops: bool = True,
+    cells: bool = True,
+    cells_out: str | Path | None = None,
     limit: int | None = None,
     overwrite: bool = False,
 ) -> dict:
-    """Convert a BBBC041 download into a YOLO detection dataset (+ cell crops)."""
+    """Convert a BBBC041 download into a YOLO detection dataset (+ single-cell crops).
+
+    cells_out  folder for the single-cell crops; default: bbbc041_cells next to ``out``
+    """
     src, out = Path(src), Path(out)
+    cells_out = Path(cells_out) if cells_out else out.parent / "bbbc041_cells"
     if scheme not in SCHEMES:
         raise ValueError(f"scheme must be one of {sorted(SCHEMES)}")
     train_json, test_json = src / "training.json", src / "test.json"
@@ -212,10 +230,16 @@ def convert(
                 f"{p} not found. Point --src at the unzipped BBBC041 folder that contains "
                 "training.json, test.json and images/."
             )
-    if out.exists() and any(out.iterdir()):
-        if not overwrite:
-            raise FileExistsError(f"{out} already exists. Use --overwrite to rebuild it.")
-        shutil.rmtree(out)
+    targets = [out, cells_out] if cells else [out]
+    # check every path before deleting anything: --overwrite must never remove the download
+    _refuse_overlap([src, *targets])
+    existing = [t for t in targets if t.exists() and any(t.iterdir())]
+    if existing and not overwrite:
+        raise FileExistsError(f"{', '.join(map(str, existing))} already exists. Use --overwrite to rebuild it.")
+    for t in existing:
+        shutil.rmtree(t)
+    if not cells and cells_out.exists() and any(cells_out.iterdir()):
+        print(f"WARNING: {cells_out} was not rebuilt and may not match the new train/valid split")
 
     mapping = SCHEMES[scheme]
     names = list(dict.fromkeys(v for v in mapping.values() if v is not None))
@@ -241,8 +265,8 @@ def convert(
             lines = _yolo_lines(a, mapping, names)
             (out / split / "labels" / f"{a.stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
             gt_rows.append({"split": split, **ground_truth_counts(a)})
-            if crops and split == "train":
-                n_crops.update(_write_crops(a, out / "crops"))
+            if cells and split == "train":
+                n_crops.update(_write_crops(a, cells_out))
 
     (out / "data.yaml").write_text(
         yaml.safe_dump({"names": {i: n for i, n in enumerate(names)}}, sort_keys=False), encoding="utf-8"
@@ -261,8 +285,8 @@ def convert(
     (out / "convert_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"Images per split: {summary['images']}")
     print(f"YOLO classes: {names}")
-    if crops:
-        print(f"Cell crops (train smears only): {dict(n_crops)}")
+    if cells:
+        print(f"Cell crops (train smears only): {dict(n_crops)} -> {cells_out}")
     if missing:
         print(f"WARNING: {missing} annotated images were not found on disk")
     print(f"Saved to {out}")

@@ -309,16 +309,23 @@ def prepare_detect(cfg: Config, overwrite: bool = False, workers: int = 8) -> di
     names = _detect_names(cfg, root)
 
     items: list[Item] = []
-    presplit = True
     for p in _images(root, cfg.exclude):
         it = Item(p, "", p.relative_to(root).as_posix(), dst_name=_unique_name(p, root))
-        s = _existing_split(p.relative_to(root).parts[:-1])
-        if s is None:
-            presplit = False
-        it.split = s or ""
+        it.split = _existing_split(p.relative_to(root).parts[:-1]) or ""
         items.append(it)
     if not items:
         raise ValueError(f"No images found under {root}")
+    # All images in train/valid/test folders: keep that split. None: split randomly below.
+    # Only some: refuse, because reshuffling would mix the dataset's test images into training.
+    stray = [it for it in items if not it.split]
+    presplit = not stray
+    if stray and len(stray) < len(items):
+        folders = sorted({it.src.relative_to(root).parent.parts[0] if it.src.parent != root else "." for it in stray})
+        raise ValueError(
+            f"{len(stray)} of {len(items)} images under {root} are outside its train/valid/test folders "
+            f"(in: {', '.join(folders[:5])}). Move them out of {root}, or skip them with data.exclude. "
+            "If this is a BBBC041 folder with an old crops/ folder inside, rerun `dsip convert-bbbc041 --overwrite`."
+        )
     if cfg.dedupe:
         items = _dedupe(items)
 

@@ -19,8 +19,7 @@ Pipeline (each step is kept so it can be shown in the report):
    single seed.
 6. **Watershed.** Floods outward from the seeds and builds walls where floods meet,
    splitting touching cells.
-7. **Clear border.** Cells cut off by the image edge are dropped (they can't be measured,
-   and the BBBC041 annotators did not label them either).
+7. **Clear border.** Cells cut off by the image edge are dropped: they can't be measured.
 
 ``dsip segment image.png`` saves a step-by-step figure and prints the cell count.
 """
