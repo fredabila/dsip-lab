@@ -190,20 +190,27 @@ This opens a web page at <http://127.0.0.1:7860>. Choose or upload a smear and i
 6. **Cross-dataset test (advanced):** train the classifier on the NIH cells (`configs/malaria_cells.yaml`, P. falciparum) and test on BBBC041 smears (P. vivax), to see how well it generalises to another lab and species.
 7. **Cost:** seconds per image for each method, CPU vs GPU.
 
-## What a first try on real smears suggested
+## Results (1 December 2026)
 
-We ran the classical steps on 8 real smears (4 training, 4 test) to check that the code works. **These are not results: don't quote them in the report.** They are things to test on the full dataset:
+Full BBBC041: 1,027 training, 181 validation and 120 test smears. The settings, including each method's cut-off, were fixed on training and validation smears, and the test smears were used once.
 
-- **Segmentation:** cell localisation F1 was 0.81–0.95 on six smears and about 0.36 on two very dense, heavily infected ones. The default `--split-depth` was chosen on these same smears, including the test ones, so the numbers are optimistic. Does the gap between typical and dense smears hold on all smears, and does YOLO cope better?
-- **Parasitaemia was poor:** with only 3 training smears, the one held-out smear came out as 15 infected cells against 1 true, and two of the four test smears as 0 against 2 and 8.
-- **SVM or Random Forest?** On five sets of computer-drawn smears, the SVM overestimated parasitaemia by 4–16 points and the Random Forest by 0–7. Real smears may differ, so report both.
-- **Labels:** in the one smear we looked at closely, cells cut by the image edge and a few that looked complete had no box. Check more smears before drawing a conclusion.
+| Method | Mean parasitaemia error, validation | **Test** | Infected cells counted on test (truth 303) | Cell localisation F1, test |
+|---|---|---|---|---|
+| YOLO detector (confidence 0.45) | 0.96 points | **2.95** | 221 | 0.924 |
+| SVM (cut-off 0.761) | 1.61 | **5.38** | 19 | 0.801 |
+| Random Forest (cut-off 0.863) | 1.65 | **5.69** | 0 | 0.801 |
+| Always answering 0% | 2.70 | **5.69** | 0 | |
+
+- **YOLO is clearly better, but not accurate on single smears:** worst error 23.1 points, correlation with the truth 0.26. Detection on the test smears: mAP@0.5 0.869, precision 0.837, recall 0.874.
+- **The classical classifiers fail on the test smears.** Those images are much paler (mean saturation of healthy cells about 20, against 99 in a few validation smears). On 8 test smears, looked at after the test, the Random Forest still ranked cells well (AUC 0.96) but no score reached its cut-off; the SVM's AUC was 0.74.
+- **Single cells from the training smears** (10,238 held out, 277 infected) are easy for all three: AUC 0.992 (SVM), 0.991 (Random Forest), 0.993 (YOLO classifier). This does not carry over to the test images.
+- **Don't tune against the test smears.** A fix such as stain normalisation has to be developed on training and validation smears, and a new test run must be reported as a second look, next to these numbers.
 
 ## Known limitations (put these in the report)
 
 - **White blood cells:** the classical pipeline counts every segmented cell, including the rare white blood cells, and its classifier only knows parasitized vs uninfected. The YOLO detector has a separate `wbc` class.
 - **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Both are masked and cropped tightly, but the outlines are found in different ways (a box around a touching pair can include part of the neighbour), so the pictures aren't identical.
-- **Domain shift:** BBBC041 comes from specific microscopes and labs. Results won't directly carry over to smears from a Ghanaian clinic.
+- **Domain shift:** even the official test smears look different enough to break the classical classifiers (see the results). Expect the same or worse on smears from another clinic.
 - **Patients:** BBBC041 doesn't list patient IDs in its annotation files, and its images come from three sources. Smears from one patient may be in both train and valid, which would make `valid` scores optimistic.
 - **Annotations:** cells marked "difficult" are dropped from both training and the ground truth.
 
