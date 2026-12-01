@@ -277,6 +277,26 @@ def _random_label_colors(labels: np.ndarray) -> np.ndarray:
     return lut[labels]
 
 
+def step_images(seg: Segmentation) -> list[tuple[str, np.ndarray]]:
+    """Every pipeline step as (name, RGB image), ending with the outlined cells.
+    Needs segment_cells(..., keep_steps=True)."""
+    if not seg.steps:
+        raise ValueError("Run segment_cells(..., keep_steps=True) to show the steps")
+    img = seg.steps["1. input"]
+    panels: list[tuple[str, np.ndarray]] = []
+    for name, im in [*seg.steps.items(), (f"7. result: {seg.count} cells", draw_cells(img, seg))]:
+        if name.startswith("4."):
+            scaled = cv2.normalize(im, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+            im = cv2.applyColorMap(scaled, cv2.COLORMAP_MAGMA)
+        elif name.startswith(("5.", "6.")):
+            im = _random_label_colors(im)
+            if name.startswith("5."):
+                k = max(5, round(max(im.shape[:2]) / 110))  # seeds are tiny: enlarge them to be visible
+                im = cv2.dilate(im, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        panels.append((name, cv2.cvtColor(im, cv2.COLOR_GRAY2RGB if im.ndim == 2 else cv2.COLOR_BGR2RGB)))
+    return panels
+
+
 def save_figure(seg: Segmentation, path: str | Path, title: str = "") -> Path:
     """Step-by-step segmentation figure for the report (needs keep_steps=True)."""
     import matplotlib
@@ -284,25 +304,14 @@ def save_figure(seg: Segmentation, path: str | Path, title: str = "") -> Path:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    if not seg.steps:
-        raise ValueError("Run segment_cells(..., keep_steps=True) to save a figure")
-    panels = list(seg.steps.items())
-    img = seg.steps["1. input"]
-    panels.append((f"7. result: {seg.count} cells", draw_cells(img, seg)))
+    panels = step_images(seg)
     cols = 4
     rows = -(-len(panels) // cols)
     fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3.4 * rows))
     for ax in axes.ravel():
         ax.axis("off")
     for ax, (name, im) in zip(axes.ravel(), panels):
-        if name.startswith(("5.", "6.")):
-            im = _random_label_colors(im)
-            if name.startswith("5."):
-                im = cv2.dilate(im, np.ones((5, 5), np.uint8))
-        if im.ndim == 3:
-            ax.imshow(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-        else:
-            ax.imshow(im, cmap="magma" if name.startswith("4.") else "gray")
+        ax.imshow(im)
         ax.set_title(name, fontsize=10)
     if title:
         fig.suptitle(title)

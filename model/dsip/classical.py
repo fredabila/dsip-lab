@@ -233,6 +233,7 @@ class ClassicalModel:
         bundle = joblib.load(run_dir / "model.joblib")
         self.model = bundle["model"]
         self.names: list[str] = bundle["names"]
+        self.kind: str = bundle["kind"]
         self.cfg = load_config(run_dir / RUN_CONFIG_NAME)
         self.pipeline = self.cfg.pipeline
         pos = self.cfg.positive_class

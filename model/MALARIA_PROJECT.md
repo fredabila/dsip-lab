@@ -166,6 +166,19 @@ If there is a gap between the two rows, discuss what could explain it.
 
 ---
 
+## Live demo
+
+```bash
+pip install -e ".[demo]"
+dsip smear-demo --classical runs/malaria_bbbc041_cells/classical_rf_<time> --samples data/demo_smears
+```
+
+This opens a web page at <http://127.0.0.1:7860>. Choose or upload a smear and it outlines every cell, numbers the ones that look infected, estimates the parasitaemia and shows each processing step. Add `--detector-config configs/malaria_detection.yaml` to show YOLO next to it, and `--note "..."` to say how the model was trained.
+
+- `--samples` is any folder of smears. Put a `ground_truth.csv` from `convert-bbbc041` in it to show the expert counts. Use smears the model was **not** trained on (`valid` or `test`).
+- If the model is still preliminary, say so in `--note` and when presenting. Don't show only the smears it gets right.
+- Only load `model.joblib` files from people you trust: opening one can run code.
+
 ## Suggested experiments for the report
 
 1. **Does preprocessing help the classical pipeline?** Add `clahe`, `reinhard_normalize` or `homomorphic` to `preprocess:` in `malaria_bbbc041_cells.yaml` (with a new `name:`), then rerun `prepare` and `classical`.
