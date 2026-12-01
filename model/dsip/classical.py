@@ -113,6 +113,22 @@ def _select(kind: str, X, y, Xv, yv, seed: int, max_tune: int):
     return best
 
 
+def best_threshold(y: np.ndarray, scores: np.ndarray) -> float:
+    """Score cut-off with the highest F1 on validation cells (``y`` true = positive class).
+
+    Training is usually balanced 50/50, but few real cells are infected (about 3% in BBBC041).
+    At a cut-off of 0.5 the false alarms from the many healthy cells then outnumber the true
+    ones. The validation split keeps the real mix, so it shows where the cut-off should be.
+    Returns 0.5 when ``y`` doesn't hold both classes."""
+    from sklearn.metrics import precision_recall_curve
+
+    if len(y) == 0 or y.all() or not y.any():
+        return 0.5
+    precision, recall, thresholds = precision_recall_curve(y, scores)
+    f1 = 2 * precision * recall / np.maximum(precision + recall, 1e-12)
+    return float(thresholds[int(np.argmax(f1[:-1]))])
+
+
 def _plot_importance(model, out: Path, X: np.ndarray, y: np.ndarray, names: list[str]) -> list[str]:
     import matplotlib
 
@@ -149,10 +165,14 @@ def train_classical(
     workers: int = 8,
     max_train: int | None = None,
     max_tune: int = 4000,
-    threshold: float = 0.5,
+    threshold: float | None = None,
     target_sensitivity: float = 0.95,
 ) -> list[Path]:
-    """Train and evaluate classical classifiers on a prepared classification dataset."""
+    """Train and evaluate classical classifiers on a prepared classification dataset.
+
+    threshold  score above which a cell counts as positive; default: best F1 on the
+               validation split (two classes only)
+    """
     import joblib
 
     from dsip.evaluate import report_classification
@@ -194,11 +214,26 @@ def train_classical(
         fit_s = time.time() - t
         print(f"  trained on {len(X)} images in {fit_s:.1f}s with {params or 'default settings'}")
 
+        cutoff, source = threshold, "given"
+        if cutoff is None:
+            cutoff, source = 0.5, "default"
+            if len(names) == 2 and len(Xv):
+                pos = names.index(cfg.positive_class) if cfg.positive_class in names else 1
+                cutoff, source = best_threshold(yv == pos, _scores(model, Xv, 2)[:, pos]), "best F1 on val"
+        print(f"  score cut-off {cutoff:.3f} ({source})")
+
         run_dir = cfg.runs_dir / f"classical_{kind}_{stamp}"
         run_dir.mkdir(parents=True, exist_ok=True)
         cfg.to_yaml(run_dir / RUN_CONFIG_NAME)
         joblib.dump(
-            {"model": model, "kind": kind, "names": names, "feature_names": FEATURE_NAMES, "params": params},
+            {
+                "model": model,
+                "kind": kind,
+                "names": names,
+                "feature_names": FEATURE_NAMES,
+                "params": params,
+                "threshold": cutoff,
+            },
             run_dir / "model.joblib",
         )
         t = time.time()
@@ -208,11 +243,13 @@ def train_classical(
             "method": f"classical_{kind}",
             "n_features": len(FEATURE_NAMES),
             "params": {k: v for k, v in params.items()},
+            "n_train": len(X),
+            "threshold_source": source,
             "fit_seconds": round(fit_s, 2),
             "classify_ms_per_image_excluding_features": round(per_image_ms, 4),
         }
         report_classification(
-            files_te, yt, probs, names, run_dir / "eval_test", "test", cfg.positive_class, threshold, target_sensitivity, extra
+            files_te, yt, probs, names, run_dir / "eval_test", "test", cfg.positive_class, cutoff, target_sensitivity, extra
         )
         if kind == "rf":
             ranking = _plot_importance(model, run_dir / "eval_test", Xt, yt, names)
@@ -234,6 +271,7 @@ class ClassicalModel:
         self.model = bundle["model"]
         self.names: list[str] = bundle["names"]
         self.kind: str = bundle["kind"]
+        self.threshold: float = bundle.get("threshold", 0.5)  # older models have none
         self.cfg = load_config(run_dir / RUN_CONFIG_NAME)
         self.pipeline = self.cfg.pipeline
         pos = self.cfg.positive_class

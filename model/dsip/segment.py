@@ -145,11 +145,13 @@ def flood_watershed(relief: np.ndarray, markers: np.ndarray, region: np.ndarray,
 
 
 def h_maxima(dist: np.ndarray, h: float) -> np.ndarray:
-    """Seeds = tops of the "domes" of ``dist`` that are at least ``h`` high.
+    """Seeds = the "domes" of ``dist`` that are at least ``h`` high, as a mask.
 
-    Morphological reconstruction by dilation of (dist - h) under dist flattens every peak
-    whose height above its surrounding saddle is less than h; dist - reconstruction is then
-    exactly h on the tops of the remaining peaks."""
+    Morphological reconstruction by dilation of (dist - h) under dist cuts the top ``h`` off
+    every peak, so dist - reconstruction is 0 except on the domes. A dome counts if it
+    reaches the full height h somewhere; lower ones belong to a neighbouring peak. The whole
+    dome is one seed: its highest pixels alone would not do, because a round cell often has
+    several equally high pixels that don't touch, which would split it."""
     marker = np.maximum(dist - h, 0).astype(np.float32)
     kernel = np.ones((3, 3), np.uint8)
     while True:
@@ -157,7 +159,10 @@ def h_maxima(dist: np.ndarray, h: float) -> np.ndarray:
         if np.array_equal(grown, marker):
             break
         marker = grown
-    return ((dist - marker) >= h - 1e-3) & (dist > 0)
+    height = dist - marker
+    _, domes = cv2.connectedComponents((height > 1e-3).astype(np.uint8), connectivity=8)
+    tall = np.unique(domes[(height >= h - 1e-3) & (dist > 0)])
+    return np.isin(domes, tall[tall > 0])
 
 
 def segment_cells(

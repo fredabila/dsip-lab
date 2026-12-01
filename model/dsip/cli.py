@@ -136,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--models", nargs="+", default=["svm", "rf"], choices=["svm", "rf"])
     p.add_argument("--max-train", type=int, help="Use at most N training images (faster SVM)")
     p.add_argument("--workers", type=int, default=8)
-    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--threshold", type=float, help="Score above which a cell is positive (default: best F1 on val)")
 
     p = sub.add_parser("parasitaemia", help="Estimate %% infected cells per smear: classical vs detector vs truth")
     p.add_argument("--data", default="data/raw/bbbc041_yolo", help="Output folder of convert-bbbc041")
@@ -145,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--detector", help="Detector run folder")
     p.add_argument("--detector-config", help="Detector config; uses its latest run")
     p.add_argument("--out")
-    p.add_argument("--threshold", type=float, default=0.5, help="Classical: score above which a cell is infected")
+    p.add_argument("--threshold", type=float, help="Classical: score above which a cell is infected (default: the model's own)")
     p.add_argument("--conf", type=float, default=0.25, help="Detector confidence threshold")
     p.add_argument("--limit", type=int, help="Only use N images (quick test)")
     p.add_argument("--split-depth", type=float, help="Segmentation h-maxima depth (fraction of cell radius)")
