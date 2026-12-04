@@ -1,0 +1,45 @@
+# Malaria, BBBC041 cell crops cut from COLOUR-NORMALISED smears (see dsip/stain.py).
+# Same task as malaria_bbbc041_cells.yaml. The official test smears were photographed
+# differently (grey, pale, low contrast), and the classical classifiers trained on the
+# original colours failed on them. This config:
+#   - trains on crops cut from smears normalised to the training look, and
+#   - adds colour-jittered copies of every training crop (less colour, shifted hue, blur),
+# and the trained model normalises new smears itself in `dsip parasitaemia` and `smear-demo`.
+#
+# 1. dsip convert-bbbc041 --src data/raw/malaria --out data/raw/bbbc041_yolo \
+#        --cells-out data/raw/bbbc041_cells_norm --normalise --overwrite
+#    (rebuilds the detector folder unchanged, and writes the normalised crops separately)
+# 2. dsip prepare   -c configs/malaria_bbbc041_cells_norm.yaml
+# 3. dsip classical -c configs/malaria_bbbc041_cells_norm.yaml
+# 4. dsip parasitaemia --classical runs/malaria_bbbc041_cells_norm/classical_rf_<time> --split valid
+
+name: malaria_bbbc041_cells_norm
+task: classify
+
+data:
+  source: data/raw/bbbc041_cells_norm
+  group_level: 1         # keep all cells of one smear in the same split (no leakage)
+  split: {val: 0.15, test: 0.15}
+  balance: undersample   # ~95% of cells are uninfected; balance the TRAINING split only
+  max_per_class: null
+
+positive_class: parasitized
+
+# the trained classical model normalises whole smears before cutting out cells
+smear_normalise: true
+
+classical:
+  colour_augment: 1      # colour-jittered copies of each training crop (0 = off)
+
+preprocess:
+  - resize: {size: 128}
+
+model: yolo11n-cls.pt
+
+train:
+  epochs: 30
+  imgsz: 128
+  batch: 64
+  patience: 8
+  fliplr: 0.5
+  flipud: 0.5

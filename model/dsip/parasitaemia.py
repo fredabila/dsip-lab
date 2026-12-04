@@ -193,7 +193,7 @@ def run(
         if clf is not None:
             t = time.time()
             seg = segment_cells(img, **(segment_kwargs or {}))
-            scores = clf.positive_scores([c.crop(img) for c in seg.cells])
+            scores = clf.positive_scores(clf.cell_crops(img, seg.cells))
             infected = scores >= threshold
             boxes = np.array([[c.x1, c.y1, c.x2, c.y2] for c in seg.cells]).reshape(-1, 4)
             row.update(

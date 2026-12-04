@@ -39,6 +39,8 @@ class Config:
     dedupe: bool = True
     positive_class: str | None = None
     train: dict[str, Any] = field(default_factory=dict)
+    smear_normalise: bool = False
+    classical: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
     path: Path | None = None
 
@@ -110,8 +112,12 @@ def from_dict(raw: dict[str, Any]) -> Config:
         dedupe=bool(data.get("dedupe", True)),
         positive_class=raw.get("positive_class"),
         train=dict(raw.get("train") or {}),
+        smear_normalise=bool(raw.get("smear_normalise", False)),
+        classical=dict(raw.get("classical") or {}),
         raw=raw,
     )
+    if int(cfg.classical.get("colour_augment", 0) or 0) < 0:
+        raise ValueError("classical.colour_augment must be 0 or a positive number of copies")
     cfg.pipeline  # validate preprocessing steps early
     return cfg
 
