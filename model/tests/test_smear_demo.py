@@ -15,6 +15,9 @@ from dsip.smear_demo import analyse, build, infected_order, load_samples, overla
 class FakeClassifier:
     """Scores 0.9 for the first two cells and 0.1 for the rest."""
 
+    def cell_crops(self, smear, cells):
+        return [c.crop(smear) for c in cells]
+
     def positive_scores(self, crops):
         return np.array([0.9, 0.8] + [0.1] * len(crops))[: len(crops)]
 

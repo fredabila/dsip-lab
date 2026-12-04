@@ -214,10 +214,14 @@ def convert(
     cells_out: str | Path | None = None,
     limit: int | None = None,
     overwrite: bool = False,
+    normalise: bool = False,
 ) -> dict:
     """Convert a BBBC041 download into a YOLO detection dataset (+ single-cell crops).
 
     cells_out  folder for the single-cell crops; default: bbbc041_cells next to ``out``
+    normalise  cut the crops from colour-normalised smears (dsip.stain.normalise_smear).
+               Train on them with ``smear_normalise: true`` in the config, so new smears are
+               normalised the same way. The detector images are never changed.
     """
     src, out = Path(src), Path(out)
     cells_out = Path(cells_out) if cells_out else out.parent / "bbbc041_cells"
@@ -266,7 +270,7 @@ def convert(
             (out / split / "labels" / f"{a.stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
             gt_rows.append({"split": split, **ground_truth_counts(a)})
             if cells and split == "train":
-                n_crops.update(_write_crops(a, cells_out))
+                n_crops.update(_write_crops(a, cells_out, normalise))
 
     (out / "data.yaml").write_text(
         yaml.safe_dump({"names": {i: n for i, n in enumerate(names)}}, sort_keys=False), encoding="utf-8"
@@ -280,6 +284,7 @@ def convert(
         "images": {s: sum(1 for r in gt_rows if r["split"] == s) for s in splits},
         "classes": names,
         "cell_crops": dict(n_crops),
+        "cell_crops_normalised": bool(cells and normalise),
         "missing_images": missing,
     }
     (out / "convert_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -293,11 +298,15 @@ def convert(
     return summary
 
 
-def _write_crops(a: Annotated, crops_dir: Path) -> Counter:
+def _write_crops(a: Annotated, crops_dir: Path, normalise: bool = False) -> Counter:
     img = cv2.imread(str(a.path), cv2.IMREAD_COLOR)
     counts: Counter = Counter()
     if img is None:
         return counts
+    if normalise:
+        from dsip.stain import normalise_smear
+
+        img = normalise_smear(img)
     for i, b in enumerate(a.boxes):
         if b.category not in ("red blood cell", *INFECTED):
             continue  # crops are for the rbc classifier: skip leukocytes and "difficult"

@@ -121,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cells-out", help="Folder for the single-cell crops (default: bbbc041_cells next to --out)")
     p.add_argument("--no-cells", action="store_true", help="Skip writing single-cell crops")
     p.add_argument("--limit", type=int, help="Only convert N training images (quick test)")
+    p.add_argument("--normalise", action="store_true", help="Cut the cell crops from colour-normalised smears (see dsip/stain.py)")
     p.add_argument("--overwrite", action="store_true")
 
     p = sub.add_parser("segment", help="Classical cell segmentation (Otsu + watershed): count cells, save figures")
@@ -234,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
             cells_out=args.cells_out,
             limit=args.limit,
             overwrite=args.overwrite,
+            normalise=args.normalise,
         )
     elif args.cmd == "segment":
         from dsip.segment import segment_files

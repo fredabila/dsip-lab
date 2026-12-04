@@ -59,6 +59,34 @@ def _features(files: list[Path], cache: Path, workers: int) -> np.ndarray:
     return X
 
 
+def _jitter_features(files: list[Path], cache: Path, workers: int, copies: int, seed: int) -> np.ndarray:
+    """Features of ``copies`` colour-jittered versions of every image (dsip.stain.colour_jitter),
+    cached like ``_features``. Rows are ordered copy by copy: all images of copy 0, then copy 1."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from dsip.stain import colour_jitter
+
+    keys = np.array([str(f) for f in files])
+    if cache.exists():
+        z = np.load(cache, allow_pickle=False)
+        if int(z["version"]) == FEATURE_CACHE_VERSION and np.array_equal(z["files"], keys) and int(z["seed"]) == seed:
+            return z["X"]
+    t = time.time()
+
+    def one(job: tuple[int, int]) -> np.ndarray:
+        copy, i = job
+        rng = np.random.default_rng([seed, copy, i])
+        return extract(colour_jitter(load_image(files[i]), rng))
+
+    jobs = [(c, i) for c in range(copies) for i in range(len(files))]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        rows = list(pool.map(one, jobs))
+    X = np.stack(rows) if rows else np.zeros((0, len(FEATURE_NAMES)), np.float32)
+    np.savez(cache, X=X, files=keys, seed=seed, version=FEATURE_CACHE_VERSION)
+    print(f"  {copies} colour-jittered copies of {len(files)} images ({time.time() - t:.0f}s)")
+    return X
+
+
 def _scores(model, X: np.ndarray, n_classes: int) -> np.ndarray:
     """Class scores in [0, 1] whose columns follow class index order."""
     if hasattr(model, "predict_proba"):
@@ -192,6 +220,11 @@ def train_classical(
         data[split] = (files, X, y)
         print(f"  {split}: {len(files)} images")
     files_tr, X, y = data["train"]
+    copies = int(cfg.classical.get("colour_augment", 0) or 0)
+    if copies and len(X):
+        Xj = _jitter_features(files_tr, cfg.output / f"features_train_jitter{copies}.npz", workers, copies, cfg.seed)
+        X, y = np.concatenate([X, Xj]), np.concatenate([y] + [y] * copies)
+        print(f"  train: + {len(Xj)} colour-jittered copies (classical.colour_augment: {copies})")
     _, Xv, yv = data["val"]
     files_te, Xt, yt = data["test"]
     if len(Xt) == 0:
@@ -244,6 +277,8 @@ def train_classical(
             "n_features": len(FEATURE_NAMES),
             "params": {k: v for k, v in params.items()},
             "n_train": len(X),
+            "colour_augment": copies,
+            "smear_normalise": cfg.smear_normalise,
             "threshold_source": source,
             "fit_seconds": round(fit_s, 2),
             "classify_ms_per_image_excluding_features": round(per_image_ms, 4),
@@ -274,8 +309,20 @@ class ClassicalModel:
         self.threshold: float = bundle.get("threshold", 0.5)  # older models have none
         self.cfg = load_config(run_dir / RUN_CONFIG_NAME)
         self.pipeline = self.cfg.pipeline
+        # trained on crops cut from colour-normalised smears: normalise new smears the same way
+        self.smear_normalise: bool = self.cfg.smear_normalise
         pos = self.cfg.positive_class
         self.pos = self.names.index(pos) if pos in self.names else len(self.names) - 1
+
+    def cell_crops(self, smear: np.ndarray, cells: list) -> list[np.ndarray]:
+        """Cut segmented cells (dsip.segment.Cell) out of a whole smear, the way the training
+        crops were made: from the colour-normalised smear when the model was trained on one.
+        Segmentation itself stays on the original smear."""
+        if self.smear_normalise and cells:
+            from dsip.stain import normalise_smear
+
+            smear = normalise_smear(smear)
+        return [c.crop(smear) for c in cells]
 
     def positive_scores(self, crops: list[np.ndarray], workers: int = 8) -> np.ndarray:
         """Score of the positive class (e.g. parasitized) for each cell crop."""

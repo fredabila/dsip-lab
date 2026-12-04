@@ -49,7 +49,7 @@ def analyse(image: np.ndarray, clf, det=None, truth: dict | None = None) -> Anal
     if scale < 1:
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     seg = segment_cells(image, keep_steps=True)
-    crops = [c.crop(image) for c in seg.cells]
+    crops = clf.cell_crops(image, seg.cells)
     scores = clf.positive_scores(crops)
     detected = None
     if det is not None:
