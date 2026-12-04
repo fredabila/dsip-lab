@@ -182,7 +182,7 @@ This opens a web page at <http://127.0.0.1:7860>. Choose or upload a smear and i
 
 ## Suggested experiments for the report
 
-1. **Does preprocessing help the classical pipeline?** Add `clahe`, `reinhard_normalize` or `homomorphic` to `preprocess:` in `malaria_bbbc041_cells.yaml` (with a new `name:`), then rerun `prepare` and `classical`.
+1. **Does preprocessing help the classical pipeline?** Add `clahe` or `homomorphic` to `preprocess:` in `malaria_bbbc041_cells.yaml` (with a new `name:`), then rerun `prepare` and `classical`. These filters run on each single cell crop. Don't use `reinhard_normalize` there: on a single cell it rescales every cell to the same colours and washes out the parasite. To normalise colour, normalise the whole smear before the cells are cut out: see [Second look](#second-look-colour-normalisation-4-december-2026).
 2. **Which features matter?** Discuss `feature_importance.png`. The dark-spot features should rank highly. Is that what you expected?
 3. **SVM vs Random Forest vs YOLO** on identical test cells: the `dsip compare` table.
 4. **Segmentation quality:** cell-count error and localisation F1 from `summary.json`. Where does watershed fail (clumps, overlapping cells, debris)? Use the overlay images.
@@ -206,11 +206,58 @@ Full BBBC041: 1,027 training, 181 validation and 120 test smears. The settings, 
 - **Single cells from the training smears** (10,238 held out, 277 infected) are easy for all three: AUC 0.992 (SVM), 0.991 (Random Forest), 0.993 (YOLO classifier). This does not carry over to the test images.
 - **Don't tune against the test smears.** A fix such as stain normalisation has to be developed on training and validation smears, and a new test run must be reported as a second look, next to these numbers.
 
+## Second look: colour normalisation (4 December 2026)
+
+**Why the classical classifiers failed.** We measured the colour of every smear without using any labels: the cell pixels and the background pixels found by the segmentation mask.
+
+| Median per smear | Train (1,027) | Valid (181) | Test (120) |
+|---|---|---|---|
+| Cell saturation (0 = grey) | 99.5 | 98.8 | **20.7** |
+| Background lightness L (255 = white) | 229 | 228 | **157** |
+| Cell-to-background contrast in L | 125 | 126 | **30** |
+
+The test smears have a grey background, almost colourless cells and a quarter of the contrast. Not one training smear has a background that dark, and only one has contrast that low, so the classifiers never saw anything like a test smear.
+
+**The fix** (`dsip/stain.py`, config `configs/malaria_bbbc041_cells_norm.yaml`):
+
+- `normalise_smear` changes the whole smear, before any cell is cut out, to look like the training smears. Lightness gets a two-point stretch: the background goes to the training background level, the cells to the training cell level. Colour: the background is made neutral, then the cells' colour is rotated and scaled onto the training purple. The colour is smoothed first and the scaling is capped at 4×, because the test JPEGs have so little colour that stronger scaling only amplifies noise. Segmentation still runs on the original smear.
+- Colour augmentation (`classical: {colour_augment: 1}`): every training crop gets one extra copy with less colour, a shifted hue and slight blur.
+- A model trained with `smear_normalise: true` normalises new smears itself, in `dsip parasitaemia` and `dsip smear-demo`.
+
+```bash
+dsip convert-bbbc041 --src data/raw/malaria --out data/raw/bbbc041_yolo \
+    --cells-out data/raw/bbbc041_cells_norm --normalise --overwrite
+dsip prepare   -c configs/malaria_bbbc041_cells_norm.yaml
+dsip classical -c configs/malaria_bbbc041_cells_norm.yaml
+```
+
+**Checked before the test.** We made test-like copies of the 181 validation smears: background darkened to the test level, contrast cut to a quarter, colour cut to 20%, slight blur and JPEG compression. The normalised Random Forest was then fixed as the headline model, before the test smears were opened.
+
+Mean parasitaemia error in percentage points (truth: 307 infected cells in the validation smears, 303 in the test smears):
+
+| Method | Valid | Faded valid | **Test (second look)** | Infected cells counted on test | of which really infected |
+|---|---|---|---|---|---|
+| YOLO detector (1 December) | 0.96 | | **2.95** | 221 | |
+| SVM, original colours | 1.61 | 2.70 (0 found) | **5.38** | 19 | |
+| Random Forest, original colours | 1.66 | 2.70 (0 found) | **5.67** | 1 | |
+| **Random Forest, normalised (headline)** | 1.91 | 1.84 | **5.10** | 268 | 95 (35%) |
+| SVM, normalised | 2.25 | 2.07 | **4.43** | 345 | 85 (25%) |
+| Always answering 0% | 2.70 | 2.70 | **5.69** | 0 | |
+
+"Really infected" means the cell's segmented outline overlaps an expert's infected box (IoU ≥ 0.5). Outlines that are slightly off are not counted, so these numbers can be a little low.
+
+- **Without normalisation, the classical classifiers still fail.** This run reproduces the 1 December numbers, and the faded validation copies fail in the same way, so they are a reasonable stand-in for the colour difference.
+- **Normalisation helps, but much less on the real test smears than on the faded copies.** The headline Random Forest goes from finding 1 infected cell to finding 95 of 303, but 65% of the cells it calls infected are healthy. Its count of 268 is close to 303 mainly because false alarms and missed cells roughly cancel. Smear by smear, its estimate does not follow the truth (correlation −0.07), and its error is only a little better than always answering 0%.
+- **The normalised SVM has the lowest classical error (4.43, correlation 0.28),** but the Random Forest was chosen as the headline before the test run, and choosing again now would be tuning on the test.
+- **On normal-looking smears, normalisation costs a little:** 1.91 against 1.66 points for the Random Forest, and AUC on single cells 0.980 against 0.990. The colour-jittered training makes the models count more cells as infected.
+- **What colour does not explain.** The faded copies only imitate colour, contrast, blur and JPEG compression. The real test smears also hold mostly early ring-stage parasites (56%, against mostly trophozoites in training), and their cells look blurrier, with pale centres. Normalisation cannot fix that, which is probably why the gain on the real test is much smaller.
+- **YOLO is still clearly better (2.95).** The test smears were used for the second time here. Any further change must again be developed without them.
+
 ## Known limitations (put these in the report)
 
 - **White blood cells:** the classical pipeline counts every segmented cell, including the rare white blood cells, and its classifier only knows parasitized vs uninfected. The YOLO detector has a separate `wbc` class.
 - **Different cell cut-outs:** the classical classifier is trained on crops cut from the expert boxes, but at test time it sees cells cut out by the segmentation. Both are masked and cropped tightly, but the outlines are found in different ways (a box around a touching pair can include part of the neighbour), so the pictures aren't identical.
-- **Domain shift:** even the official test smears look different enough to break the classical classifiers (see the results). Expect the same or worse on smears from another clinic.
+- **Domain shift:** even the official test smears look different enough to break the classical classifiers (see the results). Smear colour normalisation recovers part of it, not all (see the second look). Expect the same or worse on smears from another clinic.
 - **Patients:** BBBC041 doesn't list patient IDs in its annotation files, and its images come from three sources. Smears from one patient may be in both train and valid, which would make `valid` scores optimistic.
 - **Annotations:** cells marked "difficult" are dropped from both training and the ground truth.
 
