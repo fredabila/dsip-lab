@@ -225,6 +225,7 @@ With `-c config.yaml`, these commands automatically use the **most recent** run 
 | Malaria: find and count parasites in a whole smear | `configs/malaria_detection.yaml` | A YOLO-format dataset (e.g. a Roboflow Universe export) |
 | Breast cancer, histopathology (tissue under a microscope) | `configs/breast_histopathology_idc.yaml` | [Breast histopathology images](https://www.kaggle.com/datasets/paultimothymooney/breast-histopathology-images) |
 | Breast cancer, ultrasound | `configs/breast_ultrasound.yaml` | [BUSI](https://www.kaggle.com/datasets/aryashah2k/breast-ultrasound-images-dataset) |
+| Breast cancer, histopathology, benign vs malignant (no login needed) | `configs/breast_histopathology_breakhis.yaml` | [BreakHis](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/) ([no-login copy](https://huggingface.co/datasets/hirundo-io/BreaKHis-original)) |
 | Anything else (TB/pneumonia X-rays, skin lesions, retina, brain MRI, blood cells, ...) | `configs/_template.yaml` | Your choice |
 
 Copy the closest one and give it your own name:
@@ -274,6 +275,7 @@ Each line of a `.txt` file is one object: `class_number center_x center_y width 
 | `data.source` | Where your raw images are | `data/raw/cell_images` |
 | `data.class_map` | Renames folders to class names. **Folders not listed are ignored.** | `"0": benign` |
 | `data.exclude` | Skips files matching a pattern, e.g. segmentation masks | `["*_mask*"]` |
+| `data.label_level` | Which folder holds the label, counting up from the image's own folder (0). Use it when the class folder is higher up, as in BreakHis | `4` |
 | `data.group_level` | Keeps all images of one patient in the same split, when a **folder** names the patient (see below) | `1` |
 | `data.group_pattern` | Same, when the patient ID is in the **file name**: a regular expression whose `(...)` captures it | `'^(C\d+)'` |
 | `data.split` | Fraction of images held out for validation and test | `{val: 0.15, test: 0.15}` |

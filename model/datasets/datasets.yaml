@@ -182,6 +182,9 @@ breast_cancer:
     page: https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/
     access: registration
     method: manual
+    # No-login copy with the same folder tree (JPEG, 224 MB): unzip into data/raw/
+    mirror: https://huggingface.co/datasets/hirundo-io/BreaKHis-original/resolve/main/breakhis.zip
+    config: configs/breast_histopathology_breakhis.yaml
     link_check: ok
   - id: bach_iciar2018
     title: "BACH, ICIAR 2018 challenge"

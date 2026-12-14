@@ -30,6 +30,7 @@ class Config:
     class_map: dict[str, str] = field(default_factory=dict)
     classes: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
+    label_level: int = 0
     group_level: int | None = None
     group_pattern: str | None = None
     split: dict[str, float] = field(default_factory=lambda: {"val": 0.15, "test": 0.15})
@@ -103,6 +104,7 @@ def from_dict(raw: dict[str, Any]) -> Config:
         class_map={str(k): str(v) for k, v in (data.get("class_map") or {}).items()},
         classes=[str(c) for c in (data.get("classes") or [])],
         exclude=list(data.get("exclude") or []),
+        label_level=int(data.get("label_level") or 0),
         group_level=data.get("group_level"),
         group_pattern=data.get("group_pattern"),
         split=split,

@@ -1,0 +1,43 @@
+# Breast cancer: classify H&E-stained breast tumour microscopy images as benign vs malignant.
+# Dataset: BreakHis (Spanhol et al., IEEE TBME 2016), 7,909 images from 82 patients,
+# magnifications 40x / 100x / 200x / 400x. 2,480 benign, 5,429 malignant.
+#   Official page (registration): https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/
+#   No-login copy (same folder tree, JPEG, 224 MB):
+#     https://huggingface.co/datasets/hirundo-io/BreaKHis-original  ->  breakhis.zip, unzip into data/raw/
+#   Licence: research use; cite Spanhol et al. 2016 in the report.
+# Layout: breakhis/histology_slides/breast/<benign|malignant>/SOB/<subtype>/<slide>/<40X..400X>/*.jpg
+
+name: breast_breakhis
+task: classify
+
+data:
+  source: data/raw/breakhis/histology_slides/breast
+  # The label is the folder 4 levels above each image (0 = the magnification folder):
+  #   benign/SOB/adenosis/SOB_B_A_14-22549AB/100X/img.jpg  ->  label_level 4 = "benign"
+  # label_level 2 would give the 8 tumour subtypes instead (adenosis, ductal_carcinoma, ...).
+  label_level: 4
+  # File names look like SOB_B_A-14-22549AB-100-001.jpg. The number after the year
+  # (22549) identifies the patient; one patient can have several slides (AB, CD, ...).
+  # Grouping on it keeps every patient in ONE split: 70 groups.
+  group_pattern: '^SOB_[BM]_[A-Z]+-\d+-(\d+)'
+  split: {val: 0.15, test: 0.15}
+  balance: none          # 31% benign; judge with balanced accuracy, sensitivity and specificity
+  max_per_class: null
+
+positive_class: malignant
+
+preprocess:
+  - resize: {size: 224, keep_aspect: true}
+  - clahe: {clip_limit: 1.5, tile_grid: 8}   # gentle local contrast boost for nuclei
+
+model: yolo11n-cls.pt
+
+train:
+  epochs: 30
+  imgsz: 224
+  batch: 32
+  patience: 8
+  fliplr: 0.5
+  flipud: 0.5
+  degrees: 90          # tissue has no "up"
+  hsv_h: 0.02          # small stain-colour jitter
