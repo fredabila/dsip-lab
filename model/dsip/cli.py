@@ -183,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--share", action="store_true", help="Create a public link")
     p.add_argument("--port", type=int, default=7860)
 
-    p = sub.add_parser("lab-demo", help="One web page with a tab per project (malaria, tuberculosis)")
+    p = sub.add_parser("lab-demo", help="One web page: home page + a tab per project (malaria, tuberculosis, breast cancer)")
     p.add_argument("--malaria-classical", help="Malaria tab: run folder of `dsip classical` (cells)")
     p.add_argument("--malaria-detector", help="Malaria tab: detector run folder (optional)")
     p.add_argument("--malaria-detector-config", help="Malaria tab: detector config, uses its latest run (optional)")
@@ -195,6 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tb-samples", help="TB tab: folder of example X-rays (<hospital>/<label>/*.png)")
     p.add_argument("--tb-note", default="", help="TB tab: line shown under the result")
     p.add_argument("--no-explain", action="store_true", help="TB tab: skip the occlusion map")
+    p.add_argument("--breast-config", default="configs/breast_histopathology_breakhis.yaml",
+                   help="Breast tab: config whose plan is shown until a model is trained")
+    p.add_argument("--breast-run", help="Breast tab: trained classifier run folder (makes the tab a live demo)")
+    p.add_argument("--no-breast", action="store_true", help="Leave the breast cancer tab out")
     p.add_argument("--share", action="store_true", help="Create a public link")
     p.add_argument("--port", type=int, default=7860)
 
@@ -338,6 +342,8 @@ def main(argv: list[str] | None = None) -> int:
             tb_classical=args.tb_classical,
             tb_samples=args.tb_samples,
             tb_note=args.tb_note,
+            breast_config=None if args.no_breast else args.breast_config,
+            breast_run=None if args.no_breast else args.breast_run,
             explain=not args.no_explain,
             share=args.share,
             port=args.port,

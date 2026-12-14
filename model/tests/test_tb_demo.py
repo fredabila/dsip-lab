@@ -123,23 +123,58 @@ def test_page_builds(tmp_path):
     assert page.fns  # event handlers are wired
 
 
-def test_lab_demo_puts_both_projects_on_one_page(tmp_path):
+def test_lab_demo_home_page_and_tabs(tmp_path):
     pytest.importorskip("gradio")
-    from dsip import lab_demo
     from test_smear_demo import FakeClassifier
+
+    from dsip import breast_demo, lab_demo
 
     (tmp_path / "montgomery" / "normal").mkdir(parents=True)
     cv2.imwrite(str(tmp_path / "montgomery" / "normal" / "a.png"), _framed_cxr())
     tb = {"pred": FakePredictor(), "samples": load_samples(tmp_path)}
-    page = lab_demo.build({"clf": FakeClassifier(), "method": "SVM"}, tb)
-    cfg = page.get_config_file()
-    tabs = [c["props"].get("label") for c in cfg["components"] if c["type"] == "tabitem"]
-    assert tabs == ["Malaria: blood smears", "Tuberculosis: chest X-rays"]
-    loads = [d for d in cfg["dependencies"] if any(tr[1] == "load" for tr in d["targets"])]
-    # the load events (each tab opens its first example, plus the light-mode script) are on the
-    # page itself, not on a nested page a browser might never load
+    cfg, pred, run = breast_demo.load_models("configs/breast_histopathology_breakhis.yaml")
+    assert pred is None and run is None
+    page = lab_demo.build({"clf": FakeClassifier(), "method": "SVM"}, tb, {"cfg": cfg, "pred": None, "run_dir": None})
+    conf = page.get_config_file()
+    tabs = [c["props"].get("label") for c in conf["components"] if c["type"] == "tabitem"]
+    assert tabs == ["Home", "Malaria: blood smears", "Tuberculosis: chest X-rays", "Breast cancer: tissue"]
+    buttons = [c["props"].get("value") for c in conf["components"] if c["type"] == "button"]
+    assert buttons.count("← All projects") == 3 and {"Open malaria →", "Open tuberculosis →", "Open breast cancer →"} <= set(buttons)
+    html_text = " ".join(str(c["props"].get("value", "")) for c in conf["components"] if c["type"] == "html")
+    assert "Model in progress" in html_text and "BreakHis" in html_text
+    # the load events (each demo tab opens its first example, plus the light-mode script) are on
+    # the page itself, not on a nested page a browser might never load
+    loads = [d for d in conf["dependencies"] if any(tr[1] == "load" for tr in d["targets"])]
     assert len(loads) == 3 and {tr[0] for d in loads for tr in d["targets"]} == {page._id}
     only_tb = lab_demo.build(None, tb).get_config_file()
-    assert [c["props"].get("label") for c in only_tb["components"] if c["type"] == "tabitem"] == ["Tuberculosis: chest X-rays"]
+    assert [c["props"].get("label") for c in only_tb["components"] if c["type"] == "tabitem"] == ["Home", "Tuberculosis: chest X-rays"]
     with pytest.raises(ValueError, match="Nothing to show"):
         lab_demo.build(None, None)
+
+
+def test_breast_result_and_metrics(tmp_path):
+    import json
+
+    from dsip.breast_demo import metrics_html, result_html
+
+    page = result_html({"benign": 0.2, "malignant": 0.8}, "malignant", 0.5)
+    assert "Looks malignant" in page and "0.80" in page
+    assert "Looks benign" in result_html({"benign": 0.2, "malignant": 0.8}, "malignant", 0.9)
+    assert "No test results" in metrics_html(tmp_path)
+    (tmp_path / "eval_test").mkdir()
+    (tmp_path / "eval_test" / "metrics.json").write_text(json.dumps(
+        {"n_images": 1200, "balanced_accuracy": 0.87, "roc_auc": 0.93, "at_threshold": {"sensitivity": 0.9, "specificity": 0.8}}))  # fmt: skip
+    m = metrics_html(tmp_path)
+    assert "1200" in m and "0.87" in m and "0.93" in m and "90%" in m and "80%" in m
+
+
+def test_breast_tab_goes_live_with_a_run():
+    pytest.importorskip("gradio")
+    from dsip import breast_demo, lab_demo
+
+    cfg, _, _ = breast_demo.load_models("configs/breast_histopathology_breakhis.yaml")
+    fake = SimpleNamespace(names=["benign", "malignant"], preprocess=lambda x: x, classify=lambda x: ("malignant", {"benign": 0.3, "malignant": 0.7}))
+    conf = lab_demo.build(breast={"cfg": cfg, "pred": fake, "run_dir": None}).get_config_file()
+    labels = [c["props"].get("label") for c in conf["components"] if c["type"] == "image"]
+    assert "Upload a tissue image (H&E)" in labels
+    assert "Model in progress" not in " ".join(str(c["props"].get("value", "")) for c in conf["components"] if c["type"] == "html")
