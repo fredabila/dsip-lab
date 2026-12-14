@@ -164,6 +164,26 @@ def test_group_pattern_keeps_patients_in_one_split(tmp_path, monkeypatch):
         from_dict({"name": "x", "data": {"group_pattern": "("}})
 
 
+def test_label_level_reads_label_from_a_higher_folder(tmp_path, monkeypatch):
+    # BreakHis-style tree: <label>/SOB/<subtype>/<slide>/<magnification>/img.png
+    monkeypatch.chdir(tmp_path)
+    img = np.full((16, 16, 3), 128, np.uint8)
+    for i, label in enumerate(("benign", "malignant")):
+        for slide in range(4):
+            for mag in ("40X", "400X"):
+                save_image(
+                    tmp_path / "raw" / label / "SOB" / "sub" / f"{label}{slide}" / mag / f"{label[0]}{slide}_{mag}.png",
+                    img + 10 * i + slide + (50 if mag == "400X" else 0),
+                )
+    cfg = from_dict({"name": "lvl", "data": {"source": "raw", "label_level": 4, "group_level": 1, "split": {"val": 0.25, "test": 0.25}}})
+    from dsip.prepare import collect_classify
+
+    items = collect_classify(cfg)
+    assert {it.label for it in items} == {"benign", "malignant"}
+    assert len(items) == 16
+    assert len({it.group for it in items}) == 8  # one group per slide, both magnifications in it
+
+
 def test_detect_end_to_end(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     raw = tmp_path / "raw"

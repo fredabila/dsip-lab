@@ -18,6 +18,10 @@ data:
   # detect: class names, if the dataset has no data.yaml with `names`.
   # classes: [parasite, white_blood_cell]
 
+  # label_level: which folder is the label, counting up from the image's own folder (0).
+  # Use it when the class folder is higher up, e.g. benign/SOB/<slide>/40X/img.png -> 3.
+  # label_level: 0
+
   # Skip files whose name or relative path matches any of these globs.
   exclude: ["*_mask*", "*.db"]
 

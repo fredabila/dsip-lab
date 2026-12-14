@@ -204,14 +204,15 @@ def collect_classify(cfg: Config) -> list[Item]:
     unmatched = 0
     items: list[Item] = []
     for p in _images(root, cfg.exclude):
-        folder = p.parent.name
+        parents = p.relative_to(root).parts[:-1]
+        if cfg.label_level >= len(parents):
+            continue  # not deep enough to have a label folder
+        folder = parents[len(parents) - 1 - cfg.label_level]
         if cfg.class_map:
             if folder not in cfg.class_map:
                 continue
             label = cfg.class_map[folder]
         else:
-            if p.parent == root:
-                continue  # loose files at the root have no label
             label = folder
         if cfg.group_level is not None:
             parts = p.relative_to(root).parts[:-1]
@@ -413,6 +414,7 @@ def _summarise(items: list[Item], cfg: Config, errors: list[str]) -> dict:
         "output": str(cfg.output),
         "preprocess": cfg.preprocess,
         "balance": cfg.balance,
+        "label_level": cfg.label_level,
         "group_level": cfg.group_level,
         "group_pattern": cfg.group_pattern,
         "n_groups": len({it.group for it in items}),
