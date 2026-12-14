@@ -30,6 +30,8 @@ MAX_SIDE = 2400  # shrink larger uploads so one image can't stall the demo
 HEALTHY = (121, 127, 47)  # BGR teal
 INFECTED = (70, 16, 200)  # BGR crimson
 METHOD_NAMES = {"svm": "SVM", "rf": "Random Forest"}
+# ground_truth.csv split -> how the smear relates to the model (shown next to the expert count)
+SPLIT_NAMES = {"valid": "validation smear, like training", "test": "test smear, looks different", "train": "training smear"}
 
 
 @dataclass
@@ -110,10 +112,11 @@ def result_html(a: Analysis, threshold: float, method: str, note: str = "") -> s
     if a.detector:
         rows.append(("YOLO detector", a.detector["infected"], a.detector["total"]))
     if a.truth:
-        rows.append(("Expert count", int(a.truth["infected"]), int(a.truth["rbc_total"])))
+        kind = SPLIT_NAMES.get(a.truth.get("split", ""), "")
+        rows.append((f"Expert count ({kind})" if kind else "Expert count", int(a.truth["infected"]), int(a.truth["rbc_total"])))
     verb = "looks" if infected == 1 else "look"
     body = "".join(
-        f'<tr{" class=truth" if name == "Expert count" else ""}><th scope="row">{html.escape(name)}</th>'
+        f'<tr{" class=truth" if name.startswith("Expert count") else ""}><th scope="row">{html.escape(name)}</th>'
         f"<td>{i}</td><td>{t}</td><td>{_percent(i, t)}</td></tr>"
         for name, i, t in rows
     )

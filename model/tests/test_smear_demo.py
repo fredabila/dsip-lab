@@ -41,6 +41,8 @@ def test_result_counts_threshold_and_comparison():
     assert "<td>1</td><td>4</td><td>25.0%</td>" in page  # detector: white cells aren't red cells
     assert "&lt;b&gt;Trial" in page  # text is escaped
     assert f"1 of {len(boxes)} cells looks infected" in result_html(a, 0.85, "SVM")
+    a.truth = {"infected": "5", "rbc_total": "14", "split": "test"}
+    assert "Expert count (test smear, looks different)" in result_html(a, 0.5, "SVM")
     assert suspects_html(a, 0.5).count("<figure>") == 2 and "No cell" in suspects_html(a, 0.95)
     assert overlay(a, 0.5).shape == img.shape and not np.array_equal(overlay(a, 0.5), overlay(a, 0.95))
 
