@@ -213,6 +213,8 @@ dsip demo -c configs/malaria_cells.yaml
 
 With `-c config.yaml`, these commands automatically use the **most recent** run of that config. To pick a specific run, use `--run runs/malaria_cells/<date-time>`.
 
+No time to train? Our trained malaria and breast cancer models are on the [models-v1 release](https://github.com/fredabila/dsip-lab/releases/tag/models-v1). Unzip one inside `model/` and run `dsip demo --run runs/malaria_cells/first-cpu`.
+
 ---
 
 ## 5. Setting up YOUR project

@@ -43,6 +43,18 @@ dsip --help
 
 Then download a dataset and follow [section 4 of the guide](model/README.md#4-your-first-model-step-by-step-malaria-example).
 
+### Just want to see the demo? Use our trained models
+
+You don't have to train anything to try the demo. The [**models-v1 release**](https://github.com/fredabila/dsip-lab/releases/tag/models-v1) has our trained malaria and breast cancer models, plus sample cell images to upload. Install as above, then from inside `model/`:
+
+```bash
+gh release download models-v1 --repo fredabila/dsip-lab   # or download the zips from the release page
+Expand-Archive malaria_cells_model.zip .                   # macOS/Linux: unzip malaria_cells_model.zip
+dsip demo --run runs/malaria_cells/first-cpu
+```
+
+Use `breast_breakhis_model.zip` and `runs/breast_breakhis/first-cpu` for the breast cancer demo. Unzip `demo_samples.zip` for images to upload. Trained models and datasets are not stored in the repo itself because they're too big.
+
 ---
 
 ## Ready-made projects
@@ -54,6 +66,7 @@ Then download a dataset and follow [section 4 of the guide](model/README.md#4-yo
 | **Malaria** | Classifies BBBC041 cell crops: deep learning **and** classical (features + SVM/RF) | `model/configs/malaria_bbbc041_cells.yaml` |
 | **Breast cancer** | Spots invasive cancer (IDC) in tissue images under a microscope | `model/configs/breast_histopathology_idc.yaml` |
 | **Breast cancer** | Classifies ultrasound scans as benign, malignant or normal | `model/configs/breast_ultrasound.yaml` |
+| **Breast cancer** | Classifies BreakHis tissue images as benign or malignant (split by patient) | `model/configs/breast_histopathology_breakhis.yaml` |
 | **Your own topic** | Anything with folders of labelled images: X-rays, skin lesions, retina scans, MRI, ... | `model/configs/_template.yaml` |
 
 Each config says which public dataset to download and where to put it.
