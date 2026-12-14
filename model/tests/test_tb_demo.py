@@ -178,3 +178,23 @@ def test_breast_tab_goes_live_with_a_run():
     labels = [c["props"].get("label") for c in conf["components"] if c["type"] == "image"]
     assert "Upload a tissue image (H&E)" in labels
     assert "Model in progress" not in " ".join(str(c["props"].get("value", "")) for c in conf["components"] if c["type"] == "html")
+
+
+def test_breast_known_answer_samples_and_home_summary(tmp_path):
+    import json
+
+    from dsip import breast_demo, lab_demo
+
+    page = breast_demo.result_html({"benign": 0.1, "malignant": 0.9}, "malignant", 0.5, truth="benign")
+    assert "Looks malignant" in page and "is wrong" in page and "Known answer" in page
+    assert "is right" in breast_demo.result_html({"benign": 0.1, "malignant": 0.9}, "malignant", 0.95, truth="benign")
+    for rel in ("breakhis/benign/b.jpg", "breakhis/malignant/m.jpg"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(tmp_path / rel), np.full((40, 40, 3), 200, np.uint8))
+    assert [(p.name, lab) for p, lab in breast_demo.load_samples(tmp_path)] == [("m.jpg", "malignant"), ("b.jpg", "benign")]
+    (tmp_path / "run" / "eval_test").mkdir(parents=True)
+    (tmp_path / "run" / "eval_test" / "metrics.json").write_text(json.dumps(
+        {"n_images": 1282, "roc_auc": 0.927, "at_threshold": {"sensitivity": 0.939, "specificity": 0.661}}))  # fmt: skip
+    text = lab_demo._breast_finding({"pred": object(), "run_dir": tmp_path / "run"})
+    assert "AUC 0.93" in text and "1,282" in text and "94%" in text and "66%" in text
+    assert "in progress" in lab_demo._breast_finding({"pred": None})

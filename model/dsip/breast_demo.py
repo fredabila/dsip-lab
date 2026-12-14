@@ -29,6 +29,7 @@ CSS = """
   text-align: right !important; background: none !important; color: var(--ink) !important; font-weight: 400; }
 .br-card th:first-child { text-align: left !important; }
 .br-card code { background: #fff; padding: 0 .25rem; }
+.br-card .right { font-weight: 700; color: var(--teal); } .br-card .wrong { font-weight: 700; color: #c81046; }
 .br-section { font-size: 1.35rem; font-weight: 700; color: var(--rose); margin: 1.2rem 0 .1rem; }
 """
 
@@ -70,18 +71,27 @@ def metrics_html(run_dir: Path) -> str:
     return f'<div class="br-card"><table><tbody>{body}</tbody></table></div>'
 
 
-def result_html(scores: dict[str, float], positive: str, threshold: float) -> str:
+def result_html(scores: dict[str, float], positive: str, threshold: float, truth: str | None = None) -> str:
     p = float(scores.get(positive, 0.0))
+    called = positive if p >= threshold else next((k for k in scores if k != positive), "benign")
     answer = "Looks malignant" if p >= threshold else "Looks benign"
     body = "".join(f'<tr><th scope="row">{html.escape(k)}</th><td>{v:.2f}</td></tr>' for k, v in sorted(scores.items()))
+    verdict = ""
+    if truth:
+        right = truth == called
+        body += f'<tr><th scope="row"><strong>Known answer</strong></th><td><strong>{html.escape(truth)}</strong></td></tr>'
+        verdict = f'<p class="{"right" if right else "wrong"}">The model is {"right" if right else "wrong"} on this image.</p>'
     return (
         f'<div class="br-card"><p class="answer">{answer}</p>'
-        f"<p>Malignant score <strong>{p:.2f}</strong> (called malignant from {threshold:.2f})</p>"
+        f"<p>Malignant score <strong>{p:.2f}</strong> (called malignant from {threshold:.2f})</p>{verdict}"
         f"<table><tbody>{body}</tbody></table></div>"
     )
 
 
-def contents(page, cfg, pred=None, run_dir: Path | None = None) -> None:
+START = '<div class="br-card"><p>Choose an example or upload a tissue image to start.</p></div>'
+
+
+def contents(page, cfg, pred=None, run_dir: Path | None = None, samples=None) -> None:
     """Add the breast section to ``page``. ``pred``: a dsip.predict.Predictor, or None for the plan."""
     import gradio as gr
 
@@ -95,30 +105,81 @@ def contents(page, cfg, pred=None, run_dir: Path | None = None) -> None:
             gr.HTML(plan_html(cfg))
             return
         positive = cfg.positive_class or pred.names[-1]
+        samples = samples or []
+        cache: dict[int, tuple] = {}
         with gr.Row():
             with gr.Column(scale=3, min_width=420):
-                upload = gr.Image(label="Upload a tissue image (H&E)", type="numpy", sources=["upload"], height=360)
-                seen = gr.Image(label="What the model sees (after preprocessing)", interactive=False, height=300)
+                shown = gr.Image(label="Tissue image", interactive=False, height=380)
+                upload = gr.Image(label="Upload a tissue image (H&E)", type="numpy", sources=["upload"], height=150)
             with gr.Column(scale=2, min_width=340):
-                answer = gr.HTML('<div class="br-card"><p>Upload a tissue image to start.</p></div>')
-                threshold = gr.Slider(0.01, 0.99, value=0.5, step=0.01, label="Score needed to call it malignant")
+                answer = gr.HTML(START)
+                threshold = gr.Slider(0.01, 0.99, value=0.5, step=0.01, label="Score needed to call it malignant",
+                                      info="Lower catches more cancers but raises more false alarms")  # fmt: skip
+                if samples:
+                    examples = gr.Gallery(
+                        [str(p) for p, _ in samples], label="Example images (test patients)", columns=3,
+                        height=300, allow_preview=False, object_fit="cover", interactive=False,
+                    )  # fmt: skip
+        gr.HTML('<h2 class="br-section">What the model sees</h2>'
+                '<p class="br-lead">After the run\'s own preprocessing: resized, then a gentle local contrast boost for the nuclei.</p>')  # fmt: skip
+        seen = gr.Image(show_label=False, interactive=False, height=300)
         gr.HTML('<h2 class="br-section">How good is this model?</h2>')
         gr.HTML(metrics_html(run_dir) if run_dir else "")
         state = gr.State(None)
 
-        def run(image, t):
-            if image is None:
-                return None, None, '<div class="br-card"><p>Upload a tissue image to start.</p></div>'
-            bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR) if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+        def analyse(rgb: np.ndarray, truth: str | None = None):
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR) if rgb.ndim == 3 else cv2.cvtColor(rgb, cv2.COLOR_GRAY2BGR)
             x = pred.preprocess(bgr.astype(np.uint8))
             _, scores = pred.classify(x)
-            return scores, cv2.cvtColor(x, cv2.COLOR_BGR2RGB), result_html(scores, positive, t)
+            return {"scores": scores, "truth": truth}, rgb, cv2.cvtColor(x, cv2.COLOR_BGR2RGB)
 
-        def rethreshold(scores, t):
-            return result_html(scores, positive, t) if scores else gr.update()
+        def view(a, rgb, seen_rgb, t):
+            if a is None:
+                return None, None, START, None
+            return a, rgb, result_html(a["scores"], positive, t, a["truth"]), seen_rgb
 
-        upload.upload(run, [upload, threshold], [state, seen, answer])
+        def on_upload(image, t):
+            return view(*analyse(image), t) if image is not None else view(None, None, None, t)
+
+        def sample(i: int):
+            if i not in cache:
+                from dsip.preprocess import load_image
+
+                path, truth = samples[i]
+                cache[i] = analyse(cv2.cvtColor(load_image(path), cv2.COLOR_BGR2RGB), truth)
+            return cache[i]
+
+        def on_sample(t, evt: gr.SelectData):
+            return view(*sample(evt.index), t)
+
+        on_sample.__annotations__["evt"] = gr.SelectData  # see smear_demo: Gradio can't resolve string hints
+
+        def on_load(t):
+            return view(*sample(0), t) if samples else view(None, None, None, t)
+
+        def rethreshold(a, t):
+            return result_html(a["scores"], positive, t, a["truth"]) if a else START
+
+        outputs = [state, shown, answer, seen]
+        upload.upload(on_upload, [upload, threshold], outputs)
+        if samples:
+            examples.select(on_sample, threshold, outputs)
         threshold.release(rethreshold, [state, threshold], answer)
+        page.load(on_load, threshold, outputs)
+
+
+def load_samples(folder: str | Path | None) -> list[tuple[Path, str | None]]:
+    """(path, known label) of every example image; the label is the folder name (benign / malignant)."""
+    if not folder:
+        return []
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise FileNotFoundError(f"Samples folder not found: {folder}")
+    from dsip.preprocess import IMAGE_EXTENSIONS
+
+    found = [(f, f.parent.name if f.parent.name in ("benign", "malignant") else None)
+             for f in sorted(folder.rglob("*")) if f.suffix.lower() in IMAGE_EXTENSIONS]  # fmt: skip
+    return sorted(found, key=lambda s: (s[1] != "malignant", str(s[0])))
 
 
 def load_models(config: str | Path | None = None, run: str | Path | None = None):

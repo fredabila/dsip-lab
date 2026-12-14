@@ -198,6 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--breast-config", default="configs/breast_histopathology_breakhis.yaml",
                    help="Breast tab: config whose plan is shown until a model is trained")
     p.add_argument("--breast-run", help="Breast tab: trained classifier run folder (makes the tab a live demo)")
+    p.add_argument("--breast-samples", help="Breast tab: folder of example images (in benign/ and malignant/ folders)")
     p.add_argument("--no-breast", action="store_true", help="Leave the breast cancer tab out")
     p.add_argument("--share", action="store_true", help="Create a public link")
     p.add_argument("--port", type=int, default=7860)
@@ -344,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
             tb_note=args.tb_note,
             breast_config=None if args.no_breast else args.breast_config,
             breast_run=None if args.no_breast else args.breast_run,
+            breast_samples=None if args.no_breast else args.breast_samples,
             explain=not args.no_explain,
             share=args.share,
             port=args.port,

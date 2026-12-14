@@ -550,7 +550,8 @@ dsip tb-demo --run runs/tb_nlm/yolo --classical runs/tb_nlm/classical_rf_... --s
                                                 # web demo: TB score, lung crop, where the score comes from
 
 # all projects on one page: a home page with a card per project, then a tab each (malaria, TB,
-# breast cancer). Breast shows its plan until you add --breast-run runs/breast_breakhis/<time>.
+# breast cancer). Breast shows its plan until you add --breast-run, e.g. the models-v1 release model:
+#   --breast-run runs/breast_breakhis/first-cpu --breast-samples <folder with benign/ and malignant/ images>
 # Leave out a project's options to drop its tab (--no-breast for breast).
 dsip lab-demo --malaria-classical runs/malaria_bbbc041_cells_norm/classical_rf_... --malaria-samples data/demo_smears \
               --tb-run runs/tb_nlm/yolo --tb-classical runs/tb_nlm/classical_rf_... --tb-samples data/demo_cxr

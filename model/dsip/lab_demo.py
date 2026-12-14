@@ -55,6 +55,20 @@ def _tb_finding(report: dict | None) -> str:
     return "Tested on a hospital the model never trained on."
 
 
+def _breast_finding(breast: dict | None) -> str:
+    if not (breast or {}).get("pred"):
+        return "Model in progress: the plan and the setup are ready."
+    p = Path(breast["run_dir"]) / "eval_test" / "metrics.json" if breast.get("run_dir") else None
+    if p and p.exists():
+        import json
+
+        m = json.loads(p.read_text(encoding="utf-8"))
+        t = m.get("at_threshold", {})
+        return (f"AUC {m['roc_auc']:.2f} on {m['n_images']:,} test images from unseen patients: finds "
+                f"{t['sensitivity']:.0%} of cancers, but clears only {t['specificity']:.0%} of benign tissue.")  # fmt: skip
+    return "Live classifier."
+
+
 def build(malaria: dict | None = None, tb: dict | None = None, breast: dict | None = None):
     """The Gradio page (not launched). ``malaria`` / ``tb`` / ``breast``: keyword arguments of
     the projects' ``contents`` functions (without ``page``); None leaves the project out."""
@@ -79,7 +93,7 @@ def build(malaria: dict | None = None, tb: dict | None = None, breast: dict | No
         "breast": _card(
             "breast", "Breast cancer", "Tissue microscopy (H&E)",
             "Classifies stained breast tumour images as benign or malignant, with every patient's images kept in one split.",
-            "Live classifier." if (breast or {}).get("pred") else "Model in progress: the plan and the setup are ready.",
+            _breast_finding(breast),
         ),  # fmt: skip
     }
 
@@ -133,6 +147,7 @@ def lab_demo(
     tb_note: str = "",
     breast_config: str | Path | None = breast_demo.DEFAULT_CONFIG,
     breast_run: str | Path | None = None,
+    breast_samples: str | Path | None = None,
     explain: bool = True,
     share: bool = False,
     port: int = 7860,
@@ -152,7 +167,7 @@ def lab_demo(
         tb = {"pred": pred, "clf": clf, "samples": examples, "report": report, "note": tb_note, "classical_name": name, "explain": explain}
     if breast_run or (breast_config and Path(breast_config).exists()):
         cfg, pred, run_dir = breast_demo.load_models(breast_config, breast_run)
-        breast = {"cfg": cfg, "pred": pred, "run_dir": run_dir}
+        breast = {"cfg": cfg, "pred": pred, "run_dir": run_dir, "samples": breast_demo.load_samples(breast_samples) if pred else []}
     page = build(malaria, tb, breast)
     page.launch(
         share=share,
@@ -160,6 +175,6 @@ def lab_demo(
         server_port=port,
         max_file_size="20mb",
         show_error=True,
-        allowed_paths=[str(Path(p).resolve()) for p in (malaria_samples, tb_samples) if p] or None,
+        allowed_paths=[str(Path(p).resolve()) for p in (malaria_samples, tb_samples, breast_samples) if p] or None,
         **page.dsip_launch,
     )
