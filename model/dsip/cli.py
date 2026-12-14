@@ -151,12 +151,65 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, help="Only use N images (quick test)")
     p.add_argument("--split-depth", type=float, help="Segmentation h-maxima depth (fraction of cell radius)")
 
+    # ---- tuberculosis chest X-rays ----
+    p = sub.add_parser("convert-tb", help="Clean the Kaggle TB chest X-ray database: greyscale, de-duplicate, sort by source")
+    p.add_argument("--src", required=True, help="Unzipped TB_Chest_Radiography_Database folder (with the .metadata.xlsx files)")
+    p.add_argument("--out", default="data/raw/tb_clean")
+    p.add_argument("--corr", type=float, default=0.98, help="Thumbnail correlation above which two images count as duplicates")
+    p.add_argument("--overwrite", action="store_true")
+
+    p = sub.add_parser("convert-nlm", help="Clean the ORIGINAL NLM Shenzhen/Montgomery X-rays (label in the file name)")
+    p.add_argument("--src", nargs="+", required=True, help="Folder(s) with CHNCXR_*_[01].png / MCUCXR_*_[01].png")
+    p.add_argument("--out", default="data/raw/nlm_clean")
+    p.add_argument("--max-side", type=int, default=1024, help="Shrink so the longest side is at most this")
+    p.add_argument("--overwrite", action="store_true")
+
+    p = sub.add_parser("trace-test", help="Can the label be read from file-processing traces alone? (shortcut check)")
+    p.add_argument("root", help="Cleaned <source>/<label>/ folder (convert-tb / convert-nlm output) or a prepare output")
+    p.add_argument("--limit", type=float, default=0.70, help="AUC at or above which the test fails")
+    p.add_argument("--strict", action="store_true", help="Exit with an error if the test fails")
+    p.add_argument("--require", nargs="+", metavar="SOURCE", help="Pass/fail on these sources only (e.g. the external "
+                   "test hospital); the others are still tested and reported")
+
+    p = sub.add_parser("tb-report", help="Metrics of a trained run per image source (the nlm row is the honest one)")
+    p.add_argument("run", help="Run folder (YOLO or classical) evaluated on the test split")
+
     p = sub.add_parser("smear-demo", help="Web demo on whole smears: outlined cells, parasitaemia, every step")
     p.add_argument("--classical", required=True, help="Run folder of `dsip classical`")
     p.add_argument("--detector", help="Detector run folder (optional)")
     p.add_argument("--detector-config", help="Detector config; uses its latest run (optional)")
     p.add_argument("--samples", help="Folder of example smears (with a ground_truth.csv to show the expert counts)")
     p.add_argument("--note", default="", help="Line shown under the result, e.g. how the model was trained")
+    p.add_argument("--share", action="store_true", help="Create a public link")
+    p.add_argument("--port", type=int, default=7860)
+
+    p = sub.add_parser("lab-demo", help="One web page: home page + a tab per project (malaria, tuberculosis, breast cancer)")
+    p.add_argument("--malaria-classical", help="Malaria tab: run folder of `dsip classical` (cells)")
+    p.add_argument("--malaria-detector", help="Malaria tab: detector run folder (optional)")
+    p.add_argument("--malaria-detector-config", help="Malaria tab: detector config, uses its latest run (optional)")
+    p.add_argument("--malaria-samples", help="Malaria tab: folder of example smears (with ground_truth.csv)")
+    p.add_argument("--malaria-note", default="", help="Malaria tab: line shown under the result")
+    p.add_argument("--tb-run", help="TB tab: YOLO classifier run folder (e.g. runs/tb_nlm/yolo)")
+    p.add_argument("--tb-config", help="TB tab: config, uses its latest run when --tb-run is not given")
+    p.add_argument("--tb-classical", help="TB tab: run folder of `dsip classical` to compare with (optional)")
+    p.add_argument("--tb-samples", help="TB tab: folder of example X-rays (<hospital>/<label>/*.png)")
+    p.add_argument("--tb-note", default="", help="TB tab: line shown under the result")
+    p.add_argument("--no-explain", action="store_true", help="TB tab: skip the occlusion map")
+    p.add_argument("--breast-config", default="configs/breast_histopathology_breakhis.yaml",
+                   help="Breast tab: config whose plan is shown until a model is trained")
+    p.add_argument("--breast-run", help="Breast tab: trained classifier run folder (makes the tab a live demo)")
+    p.add_argument("--breast-samples", help="Breast tab: folder of example images (in benign/ and malignant/ folders)")
+    p.add_argument("--no-breast", action="store_true", help="Leave the breast cancer tab out")
+    p.add_argument("--share", action="store_true", help="Create a public link")
+    p.add_argument("--port", type=int, default=7860)
+
+    p = sub.add_parser("tb-demo", help="Web demo on chest X-rays: TB score, lung crop, where the score comes from")
+    p.add_argument("--run", help="YOLO classifier run folder (e.g. runs/tb_nlm/yolo)")
+    p.add_argument("-c", "--config", help="Config; uses its latest run when --run is not given")
+    p.add_argument("--classical", help="Run folder of `dsip classical` to compare with (optional)")
+    p.add_argument("--samples", help="Folder of example X-rays (<hospital>/<label>/*.png shows the known answers)")
+    p.add_argument("--note", default="", help="Line shown under the result, e.g. how the model was trained")
+    p.add_argument("--no-explain", action="store_true", help="Skip the occlusion map (faster on slow machines)")
     p.add_argument("--share", action="store_true", help="Create a public link")
     p.add_argument("--port", type=int, default=7860)
     return ap
@@ -246,6 +299,24 @@ def main(argv: list[str] | None = None) -> int:
         from dsip.classical import train_classical
 
         train_classical(load_config(args.config), tuple(args.models), workers=args.workers, max_train=args.max_train, threshold=args.threshold)
+    elif args.cmd == "convert-tb":
+        from dsip.tb import convert as convert_tb
+
+        convert_tb(args.src, args.out, corr=args.corr, overwrite=args.overwrite)
+    elif args.cmd == "convert-nlm":
+        from dsip.tb import convert_nlm
+
+        convert_nlm(args.src, args.out, max_side=args.max_side, overwrite=args.overwrite)
+    elif args.cmd == "trace-test":
+        from dsip.tb import trace_test
+
+        r = trace_test(args.root, limit=args.limit, require=args.require)
+        if args.strict and not r["passed"]:
+            return 1
+    elif args.cmd == "tb-report":
+        from dsip.tb import source_report
+
+        source_report(args.run)
     elif args.cmd == "smear-demo":
         from dsip.smear_demo import smear_demo
 
@@ -255,6 +326,40 @@ def main(argv: list[str] | None = None) -> int:
             detector_config=args.detector_config,
             samples=args.samples,
             note=args.note,
+            share=args.share,
+            port=args.port,
+        )
+    elif args.cmd == "lab-demo":
+        from dsip.lab_demo import lab_demo
+
+        lab_demo(
+            malaria_classical=args.malaria_classical,
+            malaria_detector=args.malaria_detector,
+            malaria_detector_config=args.malaria_detector_config,
+            malaria_samples=args.malaria_samples,
+            malaria_note=args.malaria_note,
+            tb_run=args.tb_run,
+            tb_config=args.tb_config,
+            tb_classical=args.tb_classical,
+            tb_samples=args.tb_samples,
+            tb_note=args.tb_note,
+            breast_config=None if args.no_breast else args.breast_config,
+            breast_run=None if args.no_breast else args.breast_run,
+            breast_samples=None if args.no_breast else args.breast_samples,
+            explain=not args.no_explain,
+            share=args.share,
+            port=args.port,
+        )
+    elif args.cmd == "tb-demo":
+        from dsip.tb_demo import tb_demo
+
+        tb_demo(
+            run=args.run,
+            config=args.config,
+            classical=args.classical,
+            samples=args.samples,
+            note=args.note,
+            explain=not args.no_explain,
             share=args.share,
             port=args.port,
         )

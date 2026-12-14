@@ -543,6 +543,20 @@ dsip segment  path/to/smear.png                 # Otsu + watershed cell count, s
 dsip classical -c configs/X.yaml [--models svm rf]  # features + SVM / Random Forest, same splits as YOLO
 dsip parasitaemia --classical runs/... --detector-config configs/malaria_detection.yaml
 dsip smear-demo --classical runs/... --samples path/to/smears   # web demo on whole smears
+
+# tuberculosis project: chest X-rays (see the comments in configs/tb_nlm.yaml)
+dsip convert-nlm --src <shenzhen>/images <montgomery>/images  # original NLM release -> <hospital>/<label>/
+dsip trace-test data/prepared/tb_nlm --strict --require montgomery  # can the label be read from file traces?
+dsip tb-report runs/tb_nlm/<run>                # test metrics per hospital (montgomery = external)
+dsip tb-demo --run runs/tb_nlm/yolo --classical runs/tb_nlm/classical_rf_... --samples data/demo_cxr
+                                                # web demo: TB score, lung crop, where the score comes from
+
+# all projects on one page: a home page with a card per project, then a tab each (malaria, TB,
+# breast cancer). Breast shows its plan until you add --breast-run, e.g. the models-v1 release model:
+#   --breast-run runs/breast_breakhis/first-cpu --breast-samples <folder with benign/ and malignant/ images>
+# Leave out a project's options to drop its tab (--no-breast for breast).
+dsip lab-demo --malaria-classical runs/malaria_bbbc041_cells_norm/classical_rf_... --malaria-samples data/demo_smears \
+              --tb-run runs/tb_nlm/yolo --tb-classical runs/tb_nlm/classical_rf_... --tb-samples data/demo_cxr
 ```
 
 Add `--run runs/<name>/<date-time>` to `evaluate`, `predict`, `export` or `demo` to use a specific run instead of the latest one.
